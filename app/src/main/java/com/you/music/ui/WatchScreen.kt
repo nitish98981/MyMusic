@@ -165,6 +165,19 @@ fun WatchScreen(
             }
 
             PlayerBox(
+                    } else {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                }
+            }
+
+            PlayerBox(
                 state = state,
                 controller = controller,
                 fullscreen = false,
@@ -175,110 +188,109 @@ fun WatchScreen(
                     .aspectRatio(16f / 9f)
             )
 
-            // Like + Download
-            Row(
+            // Sirf neeche ka hissa scroll hoga, video upar fix rahega
+            Column(
                 Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
             ) {
-                OutlinedButton(
-                    onClick = { Likes.toggle(song) },
-                    enabled = state.mediaId.isNotEmpty()
+                // Like + Download
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isLiked) "Liked" else "Like")
-                }
-                OutlinedButton(
-                    onClick = { onDownload(song) },
-                    enabled = !saved && pend == null && state.mediaId.isNotEmpty()
-                ) {
-                    Text(
-                        when {
-                            saved -> "Downloaded"
-                            pend != null ->
-                                (if (pend.paused) "Paused " else "") +
-                                    (pend.progress * 100).toInt() + "%"
-                            else -> "Download"
-                        }
-                    )
-                }
-            }
-
-            Text(
-                state.title,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            // Channel logo + naam + Follow
-            val ch = channel
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (ch?.avatar != null) {
-                    AsyncImage(
-                        model = ch.avatar,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    )
-                } else {
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
+                    OutlinedButton(
+                        onClick = { Likes.toggle(song) },
+                        enabled = state.mediaId.isNotEmpty()
                     ) {
-                        Text((ch?.name ?: state.artist).take(1).uppercase())
+                        Icon(
+                            if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isLiked) "Liked" else "Like")
+                    }
+                    OutlinedButton(
+                        onClick = { onDownload(song) },
+                        enabled = !saved && pend == null && state.mediaId.isNotEmpty()
+                    ) {
+                        Text(
+                            when {
+                                saved -> "Downloaded"
+                                pend != null ->
+                                    (if (pend.paused) "Paused " else "") +
+                                        (pend.progress * 100).toInt() + "%"
+                                else -> "Download"
+                            }
+                        )
                     }
                 }
+
                 Text(
-                    ch?.name ?: state.artist,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    state.title,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (ch != null) {
-                    val following = follows.any { it.url == ch.url }
-                    if (following) {
-                        OutlinedButton(onClick = { Follows.toggle(ch) }) { Text("Following") }
+
+                // Channel logo + naam + Follow
+                val ch = channel
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (ch?.avatar != null) {
+                        AsyncImage(
+                            model = ch.avatar,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
                     } else {
-                                                Button(onClick = { Follows.toggle(ch) }) { Text("Follow") }
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text((ch?.name ?: state.artist).take(1).uppercase())
+                        }
+                    }
+                    Text(
+                        ch?.name ?: state.artist,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (ch != null) {
+                        val following = follows.any { it.url == ch.url }
+                        if (following) {
+                            OutlinedButton(onClick = { Follows.toggle(ch) }) { Text("Following") }
+                        } else {
+                            Button(onClick = { Follows.toggle(ch) }) { Text("Follow") }
+                        }
                     }
                 }
-            }
 
-            RelatedSection(state.mediaId, controller)
+                RelatedSection(state.mediaId, controller)
+            }
         }
     }
 
-    if (showQuality) {
-        PlaybackQualityDialog(
-            url = state.mediaId,
-            controller = controller,
-            onDismiss = { showQuality = false }
-        )
-    }
-}
 
 @Composable
 private fun PlayerBox(
