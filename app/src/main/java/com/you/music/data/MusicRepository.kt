@@ -83,6 +83,14 @@ object MusicRepository {
             }
         }
     }
+    private fun bestThumb(item: StreamInfoItem): String? {
+        val byWidth = item.thumbnails.filter { it.width > 0 }.maxByOrNull { it.width }?.url
+        if (byWidth != null) return byWidth
+        val url = item.thumbnails.lastOrNull()?.url ?: return null
+        return url
+            .replace("/default.jpg", "/hqdefault.jpg")
+            .replace("/mqdefault.jpg", "/hqdefault.jpg")
+    }
 
     private fun searchWith(query: String, filter: String): List<Song> {
         val service = ServiceList.YouTube
@@ -99,7 +107,11 @@ object MusicRepository {
                     title = it.name,
                     artist = it.uploaderName ?: "Unknown",
                     url = it.url,
-                    thumb = it.thumbnails.firstOrNull()?.url
+                    thumb = bestThumb(it)
+                )
+            }
+    }
+
                 )
             }
     }
