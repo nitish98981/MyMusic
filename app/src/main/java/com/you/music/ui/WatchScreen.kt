@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
@@ -71,8 +73,6 @@ import com.you.music.data.PlaybackMode
 import com.you.music.data.Song
 import com.you.music.data.VideoQuality
 import com.you.music.data.channelOf
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 private fun fmt(ms: Long): String {
@@ -152,20 +152,6 @@ fun WatchScreen(
             modifier = Modifier.fillMaxSize()
         )
     } else {
-                Column(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-            }
-
-            PlayerBox(
-                    } else {
         Column(
             Modifier
                 .fillMaxSize()
@@ -291,6 +277,14 @@ fun WatchScreen(
         }
     }
 
+    if (showQuality) {
+        PlaybackQualityDialog(
+            url = state.mediaId,
+            controller = controller,
+            onDismiss = { showQuality = false }
+        )
+    }
+}
 
 @Composable
 private fun PlayerBox(
@@ -519,5 +513,4 @@ private fun PlaybackQualityDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
-}
+ 
