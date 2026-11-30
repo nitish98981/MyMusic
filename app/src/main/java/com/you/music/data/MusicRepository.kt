@@ -83,6 +83,7 @@ object MusicRepository {
             }
         }
     }
+
     private fun bestThumb(item: StreamInfoItem): String? {
         val byWidth = item.thumbnails.filter { it.width > 0 }.maxByOrNull { it.width }?.url
         if (byWidth != null) return byWidth
@@ -112,13 +113,9 @@ object MusicRepository {
             }
     }
 
-                )
-            }
-    }
-
     suspend fun audioUrl(videoUrl: String): String = withContext(Dispatchers.IO) {
         val info = StreamCache.info(videoUrl)
-                val audios = info.audioStreams
+        val audios = info.audioStreams
             .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
         val pick = if (DataSaver.enabled) {
             audios.minByOrNull { if (it.averageBitrate > 0) it.averageBitrate else Int.MAX_VALUE }
@@ -134,7 +131,7 @@ object MusicRepository {
         val candidates = info.videoStreams.filter {
             !it.isVideoOnly && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP
         }
-                val cap = if (DataSaver.enabled) 360 else 720
+        val cap = if (DataSaver.enabled) 360 else 720
         val pick = candidates.filter { it.height in 1..cap }.maxByOrNull { it.height }
             ?: candidates.minByOrNull { it.height }
         pick?.content ?: error("Video stream nahi mila")
@@ -153,7 +150,7 @@ object MusicRepository {
         withContext(Dispatchers.IO) {
             val info = StreamCache.info(videoUrl)
             val pool = h264VideoOnly(info.videoOnlyStreams)
-                        val limit = if (DataSaver.enabled) minOf(maxHeight, 360) else maxHeight
+            val limit = if (DataSaver.enabled) minOf(maxHeight, 360) else maxHeight
             val pick = pool
                 .filter { it.height in 1..limit }
                 .maxWithOrNull(compareBy<VideoStream>({ it.height }, { it.bitrate }))
@@ -164,7 +161,7 @@ object MusicRepository {
     /** Is video ke liye available HD heights, bade se chhote */
     suspend fun videoHeights(videoUrl: String): List<Int> = withContext(Dispatchers.IO) {
         val info = StreamCache.info(videoUrl)
-                (h264VideoOnly(info.videoOnlyStreams).map { it.height } + listOf(144, 240))
+        (h264VideoOnly(info.videoOnlyStreams).map { it.height } + listOf(144, 240))
             .filter { it >= 144 }
             .distinct()
             .sortedDescending()
