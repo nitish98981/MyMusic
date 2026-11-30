@@ -203,13 +203,15 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = bg
     }
 
-        override fun onStop() {
-        // App background me jaye ya screen lock ho to video band, sirf audio (data bachta hai)
-        if (PlaybackMode.video.value && !isChangingConfigurations) {
+            override fun onStop() {
+        // App background me jaye ya screen lock ho to video band, sirf audio (PiP me nahi)
+        val inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode
+        if (PlaybackMode.video.value && !isChangingConfigurations && !inPip) {
             PlaybackMode.set(controllerState.value, false)
         }
         super.onStop()
-        }
+    }
+
     override fun onDestroy() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.onDestroy()
