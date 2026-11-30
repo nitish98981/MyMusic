@@ -510,7 +510,8 @@ private fun PlaybackQualityDialog(
                 }
             }
         },
-        confirmButton = {
+                confirmButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
- 
+    )
+}
