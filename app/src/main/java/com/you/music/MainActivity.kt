@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
@@ -11,7 +12,9 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -28,13 +31,14 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.you.music.data.History
-import com.you.music.data.PlaybackMode
 import com.you.music.data.LinkResolver
+import com.you.music.data.PlaybackMode
 import com.you.music.data.Prefs
+import com.you.music.data.UiText
 import com.you.music.data.toMediaItem
 import com.you.music.playback.PlaybackService
-import com.you.music.ui.MusicApp
 import com.you.music.ui.LanguageGate
+import com.you.music.ui.MusicApp
 import com.you.music.ui.rememberPlayerState
 import com.you.music.ui.theme.AppTheme
 import com.you.music.ui.theme.Presets
@@ -63,9 +67,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Saved theme pehle hi padh lo, taaki shuru me white/light flash na aaye
+        UiText.init(this)
+
+        // Read saved theme before first frame so launch has zero flash
         val initial = runBlocking { themeManager.settings.first() }
-        applyWindowColors(initial)
+        val dark = isDarkTheme(initial)
+        val barStyle = if (dark) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+        applyWindowBackground(initial, dark)
 
         if (Build.VERSION.SDK_INT >= 33) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -93,7 +106,7 @@ class MainActivity : ComponentActivity() {
             val controller = controllerState.value
             val state = rememberPlayerState(controller)
 
-            // YouTube se share kiya gaana
+            // Shared link from YouTube
             LaunchedEffect(pendingUrl.value, controller) {
                 val url = pendingUrl.value
                 if (url != null && controller != null) {
@@ -105,7 +118,10 @@ class MainActivity : ComponentActivity() {
                     } catch (e: Throwable) {
                         Toast.makeText(
                             this@MainActivity,
-                            "Ye link nahi chala: ${e.message}",
+                            UiText.pick(
+                                "Couldn't play this link: ${e.message}",
+                                "Ye link nahi chala: ${e.message}"
+                            ),
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -115,9 +131,9 @@ class MainActivity : ComponentActivity() {
 
             AppTheme(settings, state.artwork) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                                        LanguageGate {
+                    LanguageGate {
                         MusicApp(controller, state, lastCrash, settings, themeManager)
-                                        }
+                    }
                 }
             }
         }
@@ -133,13 +149,17 @@ class MainActivity : ComponentActivity() {
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
         val url = LinkResolver.extractUrl(text)
         if (url == null) {
-            Toast.makeText(this, "Ye YouTube ka link nahi hai", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                UiText.pick("Not a valid YouTube link", "Ye YouTube ka link nahi hai"),
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         pendingUrl.value = url
     }
 
-    // Volume Up do baar dabao: gaana chalu ya band (sirf jab app khuli ho)
+    // Volume Up double-press: play or pause (while app is open)
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP && Prefs.volumeShortcut(this)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -175,7 +195,11 @@ class MainActivity : ComponentActivity() {
 
         val recent = History.recent.value
         if (recent.isEmpty()) {
-            Toast.makeText(this, "Abhi koi recent gaana nahi", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                UiText.pick("No recent tracks yet", "Abhi koi recent gaana nahi"),
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         c.setMediaItems(recent.map { it.toMediaItem() }, 0, 0L)
@@ -183,28 +207,30 @@ class MainActivity : ComponentActivity() {
         c.play()
     }
 
-    private fun applyWindowColors(s: ThemeSettings) {
+    private fun isDarkTheme(s: ThemeSettings): Boolean {
         val systemDark =
             (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
-        val dark = when (s.mode) {
+        return when (s.mode) {
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
             else -> true
         }
+    }
+
+    private fun applyWindowBackground(s: ThemeSettings, dark: Boolean) {
+        val preset = Presets[s.preset.coerceIn(0, Presets.lastIndex)]
         val seed = if (s.artColors) {
-            cachedSeed(this).takeIf { it != 0 } ?: Presets[s.preset].color
+            cachedSeed(this).takeIf { it != 0 } ?: preset.color
         } else {
-            Presets[s.preset].color
+            preset.color
         }
         val bg = schemeFromSeed(seed, dark, s.mode == ThemeMode.AMOLED).background.toArgb()
         window.setBackgroundDrawable(ColorDrawable(bg))
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
     }
 
-            override fun onStop() {
-        // App background me jaye ya screen lock ho to video band, sirf audio (PiP me nahi)
+    override fun onStop() {
+        // Switch back to audio-only when backgrounded or screen locked (unless in PiP)
         val inPip = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode
         if (PlaybackMode.video.value && !isChangingConfigurations && !inPip) {
             PlaybackMode.set(controllerState.value, false)
