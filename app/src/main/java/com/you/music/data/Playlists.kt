@@ -17,7 +17,10 @@ object Playlists {
     val all: StateFlow<List<Playlist>> = _all
 
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences("playlists", Context.MODE_PRIVATE)
+        prefs = context.applicationContext.getSharedPreferences(
+            Accounts.storeName("playlists"),
+            Context.MODE_PRIVATE
+        )
         _all.value = load()
     }
 
@@ -27,12 +30,14 @@ object Playlists {
         save()
         return id
     }
+
     fun createWith(name: String, songs: List<Song>): String {
         val id = System.currentTimeMillis().toString()
         _all.value = _all.value + Playlist(id, name, songs.distinctBy { it.url })
         save()
         return id
     }
+
     fun delete(id: String) {
         _all.value = _all.value.filter { it.id != id }
         save()
@@ -80,7 +85,7 @@ object Playlists {
                 songs = (0 until songsArr.length()).map { songsArr.getJSONObject(it).toSong() }
             )
         }
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         emptyList()
     }
 }
