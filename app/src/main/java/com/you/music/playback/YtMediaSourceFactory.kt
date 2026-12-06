@@ -10,13 +10,14 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import com.you.music.data.AudioTrackPref
 import com.you.music.data.Downloads
 import com.you.music.data.PlaybackMode
 import com.you.music.data.VideoQuality
 
 /**
- * Normal gaane / Auto video: seedhi ek file.
- * HD quality (720p wagairah): video-only file + audio file ko jodta hai.
+ * Normal songs / Auto video: single progressive stream.
+ * HD video OR custom multi-language audio track: merges video-only + selected audio stream.
  */
 class YtMediaSourceFactory(
     private val context: Context,
@@ -46,32 +47,34 @@ class YtMediaSourceFactory(
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val uri = mediaItem.localConfiguration?.uri
-                val uriU = uri?.getQueryParameter("u")
-        val downloadedQ = if (PlaybackMode.video.value && uriU != null) Downloads.videoQualityOf(uriU) else null
-        val quality = downloadedQ ?: VideoQuality.get(context)
-        if (uri != null &&
-            uri.scheme == "yt" &&
-            uri.getQueryParameter("m") == null &&
-            PlaybackMode.video.value &&
-            quality > 0
-        ) {
-            val u = uri.getQueryParameter("u")
-            if (u != null) {
-                val encoded = Uri.encode(u)
+        val u = uri?.getQueryParameter("u")
+        if (uri != null && uri.scheme == "yt" && uri.getQueryParameter("m") == null && u != null) {
+            val encoded = Uri.encode(u)
+            val audioTrack = AudioTrackPref.forUrl(u)
+            val audioParam = if (audioTrack != null) "&a=${Uri.encode(audioTrack)}" else ""
 
-                // Video wale item me gaane ka naam/mediaId waisa hi rakhte hain,
-                // taaki notification aur likes sahi chalein
-                val videoItem = mediaItem.buildUpon()
-                    .setUri(Uri.parse("yt://resolve?m=vo&q=$quality&u=$encoded"))
-                    .build()
-                val audioItem = MediaItem.Builder()
-                    .setUri(Uri.parse("yt://resolve?m=audio&u=$encoded"))
-                    .build()
+            if (PlaybackMode.video.value) {
+                val downloadedQ = Downloads.videoQualityOf(u)
+                val quality = downloadedQ ?: VideoQuality.get(context)
+                if (quality > 0 || audioTrack != null) {
+                    val targetQ = if (quality > 0) quality else 360
+                    val videoItem = mediaItem.buildUpon()
+                        .setUri(Uri.parse("yt://resolve?m=vo&q=$targetQ&u=$encoded"))
+                        .build()
+                    val audioItem = MediaItem.Builder()
+                        .setUri(Uri.parse("yt://resolve?m=audio$audioParam&u=$encoded"))
+                        .build()
 
-                return MergingMediaSource(
-                    progressive.createMediaSource(videoItem),
-                    progressive.createMediaSource(audioItem)
-                )
+                    return MergingMediaSource(
+                        progressive.createMediaSource(videoItem),
+                        progressive.createMediaSource(audioItem)
+                    )
+                }
+            } else if (audioTrack != null) {
+                val audioItem = mediaItem.buildUpon()
+                    .setUri(Uri.parse("yt://resolve?m=audio$audioParam&u=$encoded"))
+                    .build()
+                return default.createMediaSource(audioItem)
             }
         }
         return default.createMediaSource(mediaItem)
