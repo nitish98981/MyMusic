@@ -2,16 +2,17 @@ package com.you.music.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +23,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -30,51 +30,68 @@ import com.you.music.data.AppLanguage
 import com.you.music.data.DataSaver
 import com.you.music.data.Lang
 import com.you.music.data.Prefs
+import com.you.music.data.UiText
 import com.you.music.data.VideoLayout
+import com.you.music.data.tr
 import com.you.music.playback.SleepTimer
+import com.you.music.ui.theme.neon
 import kotlinx.coroutines.delay
 
 @Composable
 fun ExtraSettings() {
     val ctx = LocalContext.current
+    val n = MaterialTheme.neon
     var volumeShortcut by remember { mutableStateOf(Prefs.volumeShortcut(ctx)) }
     var dataSaver by remember { mutableStateOf(DataSaver.enabled) }
 
-    LanguageSetting()
+    // Language & Text Style Card
+    SettingsGroupCard(
+        icon = Icons.Rounded.Translate,
+        title = tr("Language & Text Style", "Bhasha / Language")
+    ) {
+        UiStyleSetting()
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = n.glassBorderSoft)
+        Spacer(Modifier.height(14.dp))
+        ContentLanguageSetting()
+    }
 
-    Spacer(Modifier.size(24.dp))
-    VideoLayoutSetting()
+    // Video Layout Card
+    SettingsGroupCard(
+        icon = Icons.Rounded.GridView,
+        title = tr("Video Feed Layout", "Video home layout")
+    ) {
+        VideoLayoutSetting()
+    }
 
-    Spacer(Modifier.size(24.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Volume button shortcut", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "App khuli ho tab Volume Up do baar jaldi dabao: gaana chalu ya band",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
+    // Playback & Data Saver Card
+    SettingsGroupCard(
+        icon = Icons.Rounded.Tune,
+        title = tr("Playback & Data", "Playback & Data")
+    ) {
+        SettingsSwitchRow(
+            title = tr("Volume Up shortcut", "Volume button shortcut"),
+            subtitle = tr(
+                "Double-press Volume Up while app is open to play or pause",
+                "App khuli ho tab Volume Up do baar jaldi dabao: gaana chalu ya band"
+            ),
             checked = volumeShortcut,
             onCheckedChange = {
                 volumeShortcut = it
                 Prefs.setVolumeShortcut(ctx, it)
             }
         )
-    }
 
-    Spacer(Modifier.size(24.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Data saver", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Kam data: gaana aur video chhoti quality me chalenge (video 360p tak)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Switch(
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = n.glassBorderSoft)
+        Spacer(Modifier.height(14.dp))
+
+        SettingsSwitchRow(
+            title = tr("Data saver", "Data saver"),
+            subtitle = tr(
+                "Lower audio bitrate & cap video streaming up to 360p",
+                "Kam data: gaana aur video chhoti quality me chalenge (video 360p tak)"
+            ),
             checked = dataSaver,
             onCheckedChange = {
                 dataSaver = it
@@ -83,28 +100,71 @@ fun ExtraSettings() {
         )
     }
 
-    Spacer(Modifier.size(24.dp))
-    SleepTimerSection()
+    // Sleep Timer Card
+    SettingsGroupCard(
+        icon = Icons.Rounded.Bedtime,
+        title = tr("Sleep Timer", "Sleep timer")
+    ) {
+        SleepTimerSection()
+    }
 }
 
 @Composable
-private fun LanguageSetting() {
+private fun UiStyleSetting() {
+    val ctx = LocalContext.current
+    val isHinglish by UiText.hinglish.collectAsState()
+
+    Text(
+        text = tr("App interface text", "App ka text style"),
+        style = MaterialTheme.typography.bodyLarge
+    )
+    Text(
+        text = tr(
+            "Switch buttons and labels between English and Hinglish instantly",
+            "App ke buttons aur text ko English ya Hinglish me turant badlo"
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NeonChip(
+            selected = !isHinglish,
+            label = "English",
+            onClick = { UiText.setHinglish(ctx, false) }
+        )
+        NeonChip(
+            selected = isHinglish,
+            label = "Hinglish",
+            onClick = { UiText.setHinglish(ctx, true) }
+        )
+    }
+}
+
+@Composable
+private fun ContentLanguageSetting() {
     val ctx = LocalContext.current
     val lang by AppLanguage.current.collectAsState()
 
-    Text("Language / भाषा", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Home ke gaane aur artists is bhasha ke hisaab se aate hain",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+        text = tr("Music & video language", "Gaane aur videos ki bhasha"),
+        style = MaterialTheme.typography.bodyLarge
     )
+    Text(
+        text = tr(
+            "Home songs, charts, and artists adapt to this language",
+            "Home ke gaane aur artists is bhasha ke hisaab se aate hain"
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Lang.values().forEach { l ->
-            FilterChip(
+            NeonChip(
                 selected = lang == l,
-                onClick = { AppLanguage.set(ctx, l) },
-                label = { Text(if (l == Lang.HINDI) "हिन्दी" else "English") }
+                label = if (l == Lang.HINDI) "हिन्दी" else "English",
+                onClick = { AppLanguage.set(ctx, l) }
             )
         }
     }
@@ -116,23 +176,25 @@ private fun VideoLayoutSetting() {
     VideoLayout.init(ctx)
     val big by VideoLayout.bigList.collectAsState()
 
-    Text("Video home layout", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Video tab me videos kaise dikhein",
+        text = tr(
+            "Choose how videos appear in the Video tab",
+            "Video tab me videos kaise dikhein"
+        ),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+        NeonChip(
             selected = big,
-            onClick = { VideoLayout.set(ctx, true) },
-            label = { Text("Bade cards") }
+            label = tr("Large cards", "Bade cards"),
+            onClick = { VideoLayout.set(ctx, true) }
         )
-        FilterChip(
+        NeonChip(
             selected = !big,
-            onClick = { VideoLayout.set(ctx, false) },
-            label = { Text("Grid (2 column)") }
+            label = tr("2-Column grid", "Grid (2 column)"),
+            onClick = { VideoLayout.set(ctx, false) }
         )
     }
 }
@@ -153,25 +215,28 @@ private fun SleepTimerSection() {
     val effective = if (end == 0L) 0 else picked
     val left = if (end == 0L) 0L else ((end - now) / 60_000L + 1).coerceAtLeast(1L)
 
-    Text("Sleep timer", style = MaterialTheme.typography.titleMedium)
     Text(
-        if (end == 0L) "Band hai" else "Gaana $left minute me ruk jayega",
+        text = if (end == 0L) {
+            tr("Timer is off", "Band hai")
+        } else {
+            tr("Music will pause in $left min", "Gaana $left minute me ruk jayega")
+        },
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+        color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    Spacer(Modifier.height(10.dp))
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         listOf(0, 15, 30, 45, 60).forEach { m ->
-            FilterChip(
+            NeonChip(
                 selected = effective == m,
+                label = if (m == 0) tr("Off", "Off") else "$m min",
                 onClick = {
                     picked = m
                     if (m == 0) SleepTimer.cancel() else SleepTimer.start(m)
-                },
-                label = { Text(if (m == 0) "Off" else "$m min") }
+                }
             )
         }
     }
