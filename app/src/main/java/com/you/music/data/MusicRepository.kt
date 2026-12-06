@@ -9,10 +9,13 @@ import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.extractor.stream.VideoStream
+import java.util.Locale
 
 data class Song(
     val title: String,
@@ -21,9 +24,15 @@ data class Song(
     val thumb: String? = null
 )
 
+data class AudioTrackOption(
+    val id: String,
+    val label: String,
+    val isOriginal: Boolean
+)
+
 enum class SearchMode { ALL, SONGS, VIDEOS }
 
-/** Queue me jaane wala item. Asli stream URL playback ke time resolve hota hai. */
+/** Queue item; real stream URL is resolved lazily on playback */
 fun Song.toMediaItem(): MediaItem {
     val masked = Privacy.isActive()
     if (masked) Privacy.remember(this)
@@ -70,7 +79,6 @@ object MusicRepository {
                 val err = error
                 if (videos.isEmpty() && songs.isEmpty() && err != null) throw err
 
-                // Video aur song baari baari se milaate hain, duplicate hata ke
                 val merged = ArrayList<Song>()
                 val seen = HashSet<String>()
                 var i = 0
@@ -113,19 +121,90 @@ object MusicRepository {
             }
     }
 
-    suspend fun audioUrl(videoUrl: String): String = withContext(Dispatchers.IO) {
-        val info = StreamCache.info(videoUrl)
-        val audios = info.audioStreams
-            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-        val pick = if (DataSaver.enabled) {
-            audios.minByOrNull { if (it.averageBitrate > 0) it.averageBitrate else Int.MAX_VALUE }
-        } else {
-            audios.maxByOrNull { it.averageBitrate }
+    private fun streamTrackKey(s: AudioStream): String? =
+        s.audioTrackId?.takeIf { it.isNotBlank() }
+            ?: s.audioTrackName?.takeIf { it.isNotBlank() }
+            ?: s.audioLocale?.toLanguageTag()?.takeIf { it.isNotBlank() }
+
+    private fun streamTrackLabel(s: AudioStream, fallbackKey: String): String {
+        val rawName = s.audioTrackName?.takeIf { it.isNotBlank() }
+        if (rawName != null) return rawName
+        val localeName = s.audioLocale?.getDisplayLanguage(Locale.ENGLISH)
+            ?.takeIf { it.isNotBlank() }
+            ?.replaceFirstChar { it.uppercase() }
+        if (localeName != null) {
+            return if (s.audioTrackType == AudioTrackType.ORIGINAL) "$localeName (Original)" else localeName
         }
-        pick?.content ?: error("Audio stream nahi mila")
+        return fallbackKey
     }
 
-    /** Video + audio wali ek file (zyada se zyada 720p), warna sabse chhoti available. "Auto" quality. */
+    /**
+     * Lists available dubbed/multi-language audio tracks for a video.
+     * Returns emptyList() for regular single-language videos.
+     */
+    suspend fun audioTracks(videoUrl: String): List<AudioTrackOption> = withContext(Dispatchers.IO) {
+        try {
+            val info = StreamCache.info(videoUrl)
+            val progressive = info.audioStreams
+                .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+
+            val byKey = LinkedHashMap<String, AudioTrackOption>()
+            val seenLabels = HashSet<String>()
+
+            // Prefer non-descriptive audio streams first
+            val ordered = progressive.sortedBy {
+                if (it.audioTrackType == AudioTrackType.DESCRIPTIVE) 1 else 0
+            }
+            for (s in ordered) {
+                val key = streamTrackKey(s) ?: continue
+                if (byKey.containsKey(key)) continue
+                val label = streamTrackLabel(s, key)
+                val normLabel = label.lowercase(Locale.ROOT).trim()
+                if (!seenLabels.add(normLabel)) continue
+                val isOrig = s.audioTrackType == AudioTrackType.ORIGINAL ||
+                    normLabel.contains("original")
+                byKey[key] = AudioTrackOption(key, label, isOrig)
+            }
+
+            if (byKey.size <= 1) {
+                emptyList()
+            } else {
+                byKey.values.sortedWith(
+                    compareByDescending<AudioTrackOption> { it.isOriginal }
+                        .thenBy { it.label.lowercase(Locale.ROOT) }
+                )
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    suspend fun audioUrl(videoUrl: String, trackId: String? = null): String =
+        withContext(Dispatchers.IO) {
+            val info = StreamCache.info(videoUrl)
+            val allAudios = info.audioStreams
+                .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+
+            val pool = when {
+                !trackId.isNullOrBlank() -> {
+                    val matched = allAudios.filter { streamTrackKey(it) == trackId }
+                    matched.ifEmpty { allAudios }
+                }
+                else -> {
+                    val nonDesc = allAudios.filter { it.audioTrackType != AudioTrackType.DESCRIPTIVE }
+                    nonDesc.ifEmpty { allAudios }
+                }
+            }
+
+            val pick = if (DataSaver.enabled) {
+                pool.minByOrNull { if (it.averageBitrate > 0) it.averageBitrate else Int.MAX_VALUE }
+            } else {
+                pool.maxByOrNull { it.averageBitrate }
+            }
+            pick?.content ?: error("Audio stream nahi mila")
+        }
+
+    /** Progressive video+audio stream (Auto quality) */
     suspend fun videoUrl(videoUrl: String): String = withContext(Dispatchers.IO) {
         val info = StreamCache.info(videoUrl)
         val candidates = info.videoStreams.filter {
@@ -137,7 +216,7 @@ object MusicRepository {
         pick?.content ?: error("Video stream nahi mila")
     }
 
-    /** Sirf H.264 (avc1) mp4 video-only files: ye har phone par chalti hain */
+    /** H.264 (avc1) mp4 video-only streams for broad device hardware decoding */
     private fun h264VideoOnly(streams: List<VideoStream>): List<VideoStream> =
         streams.filter {
             it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP &&
@@ -145,7 +224,7 @@ object MusicRepository {
                 it.codec?.startsWith("avc1") == true
         }
 
-    /** HD ke liye: bina awaaz ki video file, height <= maxHeight (audio alag se judti hai) */
+    /** Video-only stream capped at maxHeight (merged with chosen audio stream) */
     suspend fun videoOnlyUrl(videoUrl: String, maxHeight: Int): String =
         withContext(Dispatchers.IO) {
             val info = StreamCache.info(videoUrl)
@@ -158,7 +237,7 @@ object MusicRepository {
             pick?.content ?: error("HD video stream nahi mila")
         }
 
-    /** Is video ke liye available HD heights, bade se chhote */
+    /** Available video heights from highest to lowest */
     suspend fun videoHeights(videoUrl: String): List<Int> = withContext(Dispatchers.IO) {
         val info = StreamCache.info(videoUrl)
         (h264VideoOnly(info.videoOnlyStreams).map { it.height } + listOf(144, 240))
