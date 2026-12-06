@@ -3,7 +3,11 @@ package com.you.music.ui
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.TextureView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +15,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -25,16 +31,19 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,6 +54,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import com.you.music.data.PlaybackMode
+import com.you.music.ui.theme.neon
 
 tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
     is LifecycleOwner -> this
@@ -52,10 +62,7 @@ tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
     else -> null
 }
 
-/**
- * App background / screen lock se wapas aane par agar pehle video mode tha
- * to video mode wapas laata hai.
- */
+/** Restores video mode when returning from background/screen-lock if it was active */
 @Composable
 fun RestoreVideoOnReturn(controller: MediaController?) {
     val ctx = LocalContext.current
@@ -78,15 +85,15 @@ fun RestoreVideoOnReturn(controller: MediaController?) {
     }
 }
 
-/** Video dikhata hai, sahi aspect ratio ke saath (kheenchta nahi) */
+/** Displays video maintaining its true aspect ratio */
 @Composable
 fun VideoSurface(controller: MediaController?, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    var aspect by remember { mutableStateOf(16f / 9f) }
+    var aspect by remember { mutableFloatStateOf(16f / 9f) }
     var gen by remember { mutableIntStateOf(0) }
     val tvRef = remember { arrayOfNulls<TextureView>(1) }
 
-    // App wapas khulne par naya TextureView banao, warna video black rehta hai
+    // Recreate TextureView on resume to prevent black frames
     DisposableEffect(ctx) {
         val owner = ctx.findLifecycleOwner()
         var ready = false
@@ -141,7 +148,7 @@ fun VideoSurface(controller: MediaController?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Watch screen se back karne par neeche ye chhota video window rehta hai. Double tap = poora video */
+/** Floating Neon Glass mini video bar. Single tap = play/pause, double tap = expand WatchScreen */
 @Composable
 fun MiniVideoBar(
     state: UiPlayerState,
@@ -149,65 +156,121 @@ fun MiniVideoBar(
     onOpen: () -> Unit,
     onClose: () -> Unit
 ) {
+    val n = MaterialTheme.neon
+    val progress =
+        if (state.duration > 0) (state.position.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
     val toggle: () -> Unit = {
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
+    val shape = RoundedCornerShape(22.dp)
 
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(n.glassFillStrong, shape)
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        n.accentStart.copy(alpha = 0.50f),
+                        n.glassBorderSoft,
+                        n.accentEnd.copy(alpha = 0.45f)
+                    )
+                ),
+                shape
+            )
     ) {
-        Box(
+        Row(
             Modifier
-                .size(width = 128.dp, height = 72.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            VideoSurface(controller, Modifier.fillMaxSize())
             Box(
                 Modifier
-                    .matchParentSize()
-                    .pointerInput(controller) {
+                    .size(width = 118.dp, height = 66.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, n.glassBorderSoft, RoundedCornerShape(12.dp))
+            ) {
+                VideoSurface(controller, Modifier.fillMaxSize())
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(controller) {
+                            detectTapGestures(
+                                onTap = { toggle() },
+                                onDoubleTap = { onOpen() }
+                            )
+                        }
+                )
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp)
+                    .pointerInput(Unit) {
                         detectTapGestures(
-                            onTap = { toggle() },
+                            onTap = { onOpen() },
                             onDoubleTap = { onOpen() }
                         )
                     }
-            )
-        }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(horizontal = 10.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { onOpen() })
+            ) {
+                Text(
+                    state.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee()
+                )
+                Text(
+                    state.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            val fg = neonOnAccent()
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(neonGradientBrush(), CircleShape)
+                    .clickable(onClick = toggle),
+                contentAlignment = Alignment.Center
+            ) {
+                if (state.isPlaying) {
+                    GlyphPause(Modifier.size(18.dp), fg)
+                } else {
+                    GlyphPlay(Modifier.size(18.dp), fg)
                 }
-        ) {
-            Text(
-                state.title,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                state.artist,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(onClick = toggle) {
-            if (state.isPlaying) {
-                GlyphPause(Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface)
-            } else {
-                GlyphPlay(Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface)
+            }
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-        IconButton(onClick = onClose) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close")
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(2.5.dp)
+        ) {
+            drawRect(color = n.glassBorderSoft)
+            val w = (size.width * progress).coerceIn(0f, size.width)
+            if (w > 0f) {
+                drawRect(
+                    brush = Brush.horizontalGradient(listOf(n.accentStart, n.accentEnd)),
+                    size = Size(w, size.height)
+                )
+            }
         }
     }
 }
