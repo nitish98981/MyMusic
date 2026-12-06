@@ -14,7 +14,10 @@ object History {
     val recent: StateFlow<List<Song>> = _recent
 
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences("history", Context.MODE_PRIVATE)
+        prefs = context.applicationContext.getSharedPreferences(
+            Accounts.storeName("history"),
+            Context.MODE_PRIVATE
+        )
         _recent.value = load()
     }
 
@@ -28,7 +31,7 @@ object History {
     private fun load(): List<Song> = try {
         val arr = JSONArray(prefs.getString("list", "[]"))
         (0 until arr.length()).map { arr.getJSONObject(it).toSong() }
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         emptyList()
     }
 }
