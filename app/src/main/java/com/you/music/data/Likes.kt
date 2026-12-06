@@ -15,7 +15,10 @@ object Likes {
     val liked: StateFlow<List<Song>> = _liked
 
     fun init(context: Context) {
-        prefs = context.applicationContext.getSharedPreferences("likes", Context.MODE_PRIVATE)
+        prefs = context.applicationContext.getSharedPreferences(
+            Accounts.storeName("likes"),
+            Context.MODE_PRIVATE
+        )
         _liked.value = load()
     }
 
@@ -54,7 +57,7 @@ object Likes {
                 thumb = o.optString("thumb").ifEmpty { null }
             )
         }
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         emptyList()
     }
 }
