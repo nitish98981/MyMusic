@@ -1,38 +1,50 @@
 package com.you.music.ui
 
 import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,14 +55,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.you.music.R
 import com.you.music.data.AppLanguage
 import com.you.music.data.Downloads
 import com.you.music.data.History
@@ -61,7 +82,10 @@ import com.you.music.data.Pending
 import com.you.music.data.Recommender
 import com.you.music.data.SearchMode
 import com.you.music.data.Song
+import com.you.music.data.UiText
 import com.you.music.data.VideoLayout
+import com.you.music.data.tr
+import com.you.music.ui.theme.neon
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +94,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/** Tab badalne par bhi sab kuch yahin bacha rehta hai */
+/** Persists video tab & search state across bottom-tab switches */
 object VideoState {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -110,7 +134,6 @@ private val allTopics = listOf(
 
 private val fixedLabels = listOf("Gaming", "Fun", "Music", "News")
 
-/** Tumhari history se tab list banata hai */
 private fun computeTabs(): Pair<List<String>, List<Topic>> {
     val texts = (History.recent.value.take(60) +
         Likes.liked.value +
@@ -137,7 +160,7 @@ private suspend fun safeList(block: suspend () -> List<Song>): List<Song> =
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         emptyList()
     }
 
@@ -196,13 +219,6 @@ private suspend fun fetchByKey(ctx: Context, key: String, dyn: List<Topic>): Lis
     }
 }
 
-private fun dlLabel(saved: Boolean, pend: Pending?): String = when {
-    saved -> "Downloaded"
-    pend != null ->
-        (if (pend.paused) "Paused " else "") + (pend.progress * 100).toInt() + "%"
-    else -> "Download"
-}
-
 @Composable
 fun VideoScreen(
     downloadedVideos: List<Song>,
@@ -214,6 +230,7 @@ fun VideoScreen(
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
+    val n = MaterialTheme.neon
     VideoLayout.init(ctx)
     val big by VideoLayout.bigList.collectAsState()
     val focus = LocalFocusManager.current
@@ -232,7 +249,10 @@ fun VideoScreen(
                     VideoState.lists = VideoState.lists + (key to res)
                     VideoState.loaded = VideoState.loaded + key
                     if (res.isEmpty()) {
-                        VideoState.status = "Kuch nahi mila. Tab dobara dabao."
+                        VideoState.status = UiText.pick(
+                            "Nothing found. Tap the tab again to retry.",
+                            "Kuch nahi mila. Tab dobara dabao."
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -249,12 +269,13 @@ fun VideoScreen(
         if (q.isNotBlank()) {
             focus.clearFocus()
             VideoState.searchActive = true
-            VideoState.status = "Searching..."
+            VideoState.status = UiText.pick("Searching...", "Search ho raha hai...")
             VideoState.scope.launch {
                 try {
                     VideoState.searchResults = searchVideos(q)
-                    VideoState.status =
-                        if (VideoState.searchResults.isEmpty()) "Kuch nahi mila" else ""
+                    VideoState.status = if (VideoState.searchResults.isEmpty()) {
+                        UiText.pick("No videos found", "Kuch nahi mila")
+                    } else ""
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -272,68 +293,98 @@ fun VideoScreen(
     val list = if (VideoState.searchActive) VideoState.searchResults
     else VideoState.lists[VideoState.tabKey] ?: emptyList()
     val isLoading = !VideoState.searchActive && VideoState.tabKey in VideoState.loading
-    val tabIndex = tabs.indexOf(VideoState.tabKey).coerceAtLeast(0)
 
     Column(modifier.fillMaxSize()) {
+        // Brand Header + Quick Layout Switch + Settings
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 12.dp, end = 4.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = VideoState.query,
-                onValueChange = { VideoState.query = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                placeholder = { Text("Search video") },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        modifier = Modifier.pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = { onBrowser(VideoState.query) })
-                        }
-                    )
-                },
-                trailingIcon = {
-                    if (VideoState.query.isNotEmpty() || VideoState.searchActive) {
-                        IconButton(onClick = {
-                            VideoState.query = ""
-                            VideoState.searchActive = false
-                            VideoState.status = ""
-                            focus.clearFocus()
-                        }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { runSearch(VideoState.query) })
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_art),
+                contentDescription = "MyMusic Logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, neonGradientBrush(), RoundedCornerShape(10.dp))
             )
-            IconButton(onClick = onSettings) {
-                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = tr("Videos", "Videos"),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            )
+            Spacer(Modifier.weight(1f))
+            GlassIconButton(
+                onClick = { VideoLayout.set(ctx, !big) },
+                size = 40.dp
+            ) {
+                Icon(
+                    imageVector = if (big) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
+                    contentDescription = "Toggle layout",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            GlassIconButton(onClick = onSettings, size = 40.dp) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 
+        // Neon Glass Search Pill (double-tap search icon -> built-in browser)
+        VideoSearchBar(
+            value = VideoState.query,
+            onValueChange = { VideoState.query = it },
+            placeholder = tr("Search videos, gaming, news...", "Video search karo..."),
+            showClear = VideoState.query.isNotEmpty() || VideoState.searchActive,
+            onClear = {
+                VideoState.query = ""
+                VideoState.searchActive = false
+                VideoState.status = ""
+                focus.clearFocus()
+            },
+            onSearch = { runSearch(VideoState.query) },
+            onDoubleTapIcon = { onBrowser(VideoState.query) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
         if (!VideoState.searchActive) {
-            ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 8.dp) {
-                tabs.forEach { key ->
-                    Tab(
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(tabs) { key ->
+                    NeonChip(
                         selected = VideoState.tabKey == key,
+                        label = key,
                         onClick = {
                             if (VideoState.tabKey == key) loadTab(key, true)
                             else VideoState.tabKey = key
-                        },
-                        text = { Text(key) }
+                        }
                     )
                 }
             }
         }
 
-        if (isLoading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (isLoading && list.isNotEmpty()) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = n.accentEnd,
+                trackColor = Color.Transparent
+            )
         }
 
         if (VideoState.status.isNotBlank()) {
@@ -345,104 +396,402 @@ fun VideoScreen(
             )
         }
 
-        if (big) {
+        if (isLoading && list.isEmpty()) {
+            VideoShimmerSkeleton(big = big, modifier = Modifier.weight(1f))
+        } else if (big) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 itemsIndexed(list) { index, v ->
                     val saved = downloadedVideos.any { it.url == v.url }
                     val pend = pending.firstOrNull { it.video && it.song.url == v.url }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp)
-                    ) {
-                        AsyncImage(
-                            model = v.thumb,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onPlay(list, index) }
-                        )
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 8.dp, top = 8.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    v.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    v.artist,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            TextButton(
-                                onClick = { onDownload(v) },
-                                enabled = !saved && pend == null
-                            ) {
-                                Text(dlLabel(saved, pend))
-                            }
-                        }
-                    }
+                    BigVideoCard(
+                        video = v,
+                        saved = saved,
+                        pending = pend,
+                        onClick = { onPlay(list, index) },
+                        onDownload = { onDownload(v) }
+                    )
                 }
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                items(list) { v ->
-                    val index = list.indexOf(v)
+                itemsIndexed(list) { index, v ->
                     val saved = downloadedVideos.any { it.url == v.url }
                     val pend = pending.firstOrNull { it.video && it.song.url == v.url }
-                    Column {
-                        AsyncImage(
-                            model = v.thumb,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onPlay(list, index) }
-                        )
-                        Text(
-                            v.title,
-                            modifier = Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(
-                            onClick = { onDownload(v) },
-                            enabled = !saved && pend == null
-                        ) {
-                            Text(dlLabel(saved, pend))
+                    GridVideoCard(
+                        video = v,
+                        saved = saved,
+                        pending = pend,
+                        onClick = { onPlay(list, index) },
+                        onDownload = { onDownload(v) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    showClear: Boolean,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+    onDoubleTapIcon: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val n = MaterialTheme.neon
+    var focused by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .glassSurface(corner = 24.dp, strong = focused, accentBorder = focused)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = "Search",
+            tint = if (focused) n.accentEnd else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(20.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { onDoubleTapIcon() })
+                }
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                cursorBrush = SolidColor(n.accentEnd),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+            )
+        }
+        if (showClear) {
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoShimmerSkeleton(big: Boolean, modifier: Modifier = Modifier) {
+    if (big) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            repeat(3) {
+                Column {
+                    ShimmerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), corner = 18.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ShimmerBox(Modifier.size(36.dp), corner = 18.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            ShimmerBox(Modifier.fillMaxWidth(0.88f).height(14.dp), corner = 6.dp)
+                            Spacer(Modifier.height(6.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(0.45f).height(11.dp), corner = 6.dp)
                         }
                     }
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            repeat(3) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(2) {
+                        Column(Modifier.weight(1f)) {
+                            ShimmerBox(Modifier.fillMaxWidth().aspectRatio(16f / 9f), corner = 14.dp)
+                            Spacer(Modifier.height(8.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(0.9f).height(12.dp), corner = 6.dp)
+                            Spacer(Modifier.height(5.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(0.5f).height(10.dp), corner = 6.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigVideoCard(
+    video: Song,
+    saved: Boolean,
+    pending: Pending?,
+    onClick: () -> Unit,
+    onDownload: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val n = MaterialTheme.neon
+    val imgModel = remember(video.thumb) {
+        ImageRequest.Builder(ctx).data(video.thumb).crossfade(300).build()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassSurface(corner = 20.dp, strong = false)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            AsyncImage(
+                model = imgModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.55f))
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(10.dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            if (saved || pending != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .border(1.dp, n.accentStart.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (saved) tr("Offline", "Saved")
+                        else "${if (pending!!.paused) "⏸ " else ""}${(pending.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(n.accentStart.copy(alpha = 0.30f), n.accentEnd.copy(alpha = 0.25f))
+                        )
+                    )
+                    .border(1.dp, n.glassBorderSoft, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = video.artist.take(1).uppercase(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = video.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            GlassIconButton(
+                onClick = { if (!saved && pending == null) onDownload() },
+                size = 36.dp,
+                accented = saved
+            ) {
+                Icon(
+                    imageVector = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                    contentDescription = "Download",
+                    tint = if (saved) neonOnAccent() else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GridVideoCard(
+    video: Song,
+    saved: Boolean,
+    pending: Pending?,
+    onClick: () -> Unit,
+    onDownload: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val n = MaterialTheme.neon
+    val imgModel = remember(video.thumb) {
+        ImageRequest.Builder(ctx).data(video.thumb).crossfade(300).build()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassSurface(corner = 16.dp, strong = false)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            AsyncImage(
+                model = imgModel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (saved || pending != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.68f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = if (saved) "✓" else "${(pending!!.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = n.accentEnd
+                    )
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = video.artist,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                IconButton(
+                    onClick = { if (!saved && pending == null) onDownload() },
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                        contentDescription = "Download",
+                        tint = if (saved) n.accentEnd else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
