@@ -28,10 +28,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,20 +48,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.you.music.data.Accounts
 import com.you.music.data.Follows
-import com.you.music.data.Song
-import java.io.File
-import androidx.compose.material3.OutlinedButton
 import com.you.music.data.Privacy
+import com.you.music.data.Song
+import com.you.music.data.tr
+import com.you.music.ui.theme.neon
+import java.io.File
 
 data class PlaylistCard(val id: String, val name: String, val thumb: String?, val count: Int)
 
@@ -102,7 +110,7 @@ object ProfileStore {
             photoVersion = v
             avatar = -1
             prefs?.edit()?.putInt("avatar", -1)?.putLong("photoV", v)?.apply()
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             // ignore
         }
     }
@@ -118,7 +126,7 @@ private fun DefaultAvatar(index: Int, size: Dp, modifier: Modifier = Modifier) {
             .background(Color(avatarColors[i])),
         contentAlignment = Alignment.Center
     ) {
-        Text(avatarEmoji[i], fontSize = (size.value * 0.5f).sp)
+        Text(avatarEmoji[i], fontSize = (size.value * 0.48f).sp)
     }
 }
 
@@ -131,13 +139,16 @@ fun ProfileScreen(
     onPlay: (List<Song>, Int) -> Unit,
     onSeeAll: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
-        onSettings: () -> Unit,
+    onSettings: () -> Unit,
     onPrivacy: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
+    val n = MaterialTheme.neon
     ProfileStore.init(ctx)
     Follows.init(ctx)
     val follows by Follows.channels.collectAsState()
+    val privActive by Privacy.active.collectAsState()
+    val accountUser by Accounts.current.collectAsState()
     var showPicker by remember { mutableStateOf(false) }
 
     val pickPhoto = rememberLauncherForActivityResult(
@@ -152,54 +163,221 @@ fun ProfileScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = onSettings) {
-                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+        // Header Row
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = tr("Profile", "Profile"),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            GlassIconButton(onClick = onSettings, size = 40.dp) {
+                Icon(
+                    Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 
+        // Glowing Profile Hero Card + Stats Strip
         Column(
-            Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .glassSurface(corner = 24.dp, strong = false, accentBorder = true)
+                .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val a = ProfileStore.avatar
-            if (a == -1 && ProfileStore.photoVersion != 0L) {
-                AsyncImage(
-                    model = ProfileStore.photoFile(ctx),
-                    contentDescription = "Profile",
-                    contentScale = ContentScale.Crop,
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .clickable { showPicker = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
                     modifier = Modifier
-                        .size(96.dp)
+                        .size(90.dp)
                         .clip(CircleShape)
-                        .clickable { showPicker = true }
-                )
-            } else {
-                DefaultAvatar(a, 96.dp, Modifier.clickable { showPicker = true })
+                        .border(2.dp, neonGradientBrush(), CircleShape)
+                        .padding(3.dp)
+                ) {
+                    val a = ProfileStore.avatar
+                    if (a == -1 && ProfileStore.photoVersion != 0L) {
+                        AsyncImage(
+                            model = ProfileStore.photoFile(ctx),
+                            contentDescription = "Profile",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        DefaultAvatar(a, 84.dp, Modifier.fillMaxSize())
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(neonGradientBrush())
+                        .border(1.5.dp, n.surfaceDeep, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Edit photo",
+                        tint = neonOnAccent(),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
+
+            Spacer(Modifier.height(10.dp))
             Text(
-                "Photo badalne ke liye tap karo",
-                modifier = Modifier.padding(top = 6.dp),
-                style = MaterialTheme.typography.bodySmall,
+                text = if (accountUser != null) "@$accountUser" else tr("Guest Listener", "Guest"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Text(
+                text = tr("Tap avatar to customize", "Photo badalne ke liye tap karo"),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            // 4-Stat Quick Metrics Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatChip(
+                    count = liked.size,
+                    label = tr("Liked", "Liked"),
+                    onClick = { onSeeAll("liked") },
+                    modifier = Modifier.weight(1f)
+                )
+                StatChip(
+                    count = downloaded.size,
+                    label = tr("Saved", "Download"),
+                    onClick = { onSeeAll("download") },
+                    modifier = Modifier.weight(1f)
+                )
+                StatChip(
+                    count = playlists.size,
+                    label = tr("Playlists", "Playlists"),
+                    onClick = { onSeeAll("playlist") },
+                    modifier = Modifier.weight(1f)
+                )
+                StatChip(
+                    count = follows.size,
+                    label = tr("Follow", "Follow"),
+                    onClick = {},
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Privacy Vault Card
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .glassSurface(corner = 20.dp, strong = false, accentBorder = privActive)
+                .clickable(onClick = onPrivacy)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (privActive) neonGradientBrush()
+                        else Brush.linearGradient(
+                            listOf(n.accentStart.copy(alpha = 0.24f), n.accentEnd.copy(alpha = 0.20f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (privActive) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    contentDescription = null,
+                    tint = if (privActive) neonOnAccent() else n.accentEnd,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = if (privActive) tr("Privacy Vault • ON", "Privacy mode • ON")
+                    else tr("Privacy Vault", "Privacy mode"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (privActive) n.accentEnd else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = tr(
+                        "Hidden playback, private history & DuckDuckGo",
+                        "Chhupa hua playback, private history aur browser"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        // Recently Played Row (previously missing!)
+        ProfileSongRow(
+            title = tr("Recently Played", "Recent"),
+            kind = "recent",
+            songs = recent,
+            emptyText = tr("Nothing played recently", "Abhi kuch nahi suna"),
+            onPlay = onPlay,
+            onSeeAll = onSeeAll
+        )
 
-                val privActive by Privacy.active.collectAsState()
-        OutlinedButton(
-            onClick = onPrivacy,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Text(if (privActive) "🔒 Privacy mode ON" else "🔒 Privacy mode")
-        }
-        SongRow("Download", "download", downloaded, "Abhi koi download nahi", onPlay, onSeeAll)
-        SongRow("Liked", "liked", liked, "Abhi koi liked gaana nahi", onPlay, onSeeAll)
+        ProfileSongRow(
+            title = tr("Downloads", "Download"),
+            kind = "download",
+            songs = downloaded,
+            emptyText = tr("No downloads yet", "Abhi koi download nahi"),
+            onPlay = onPlay,
+            onSeeAll = onSeeAll
+        )
 
-        // Follow
-        SectionTitle("Follow")
+        ProfileSongRow(
+            title = tr("Liked Songs", "Liked"),
+            kind = "liked",
+            songs = liked,
+            emptyText = tr("No liked songs yet", "Abhi koi liked gaana nahi"),
+            onPlay = onPlay,
+            onSeeAll = onSeeAll
+        )
+
+        // Following Channels
+        ProfileSectionTitle(tr("Following", "Follow"))
         if (follows.isEmpty()) {
-            EmptyText("Abhi kisi channel ko follow nahi kiya")
+            EmptyGlassNote(tr("Not following any channels yet", "Abhi kisi channel ko follow nahi kiya"))
         } else {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -210,34 +388,35 @@ fun ProfileScreen(
                         Modifier.width(76.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (ch.avatar != null) {
-                            AsyncImage(
-                                model = ch.avatar,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            )
-                        } else {
-                            Box(
-                                Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
+                        Box(
+                            Modifier
+                                .size(66.dp)
+                                .clip(CircleShape)
+                                .border(1.5.dp, neonGradientBrush(), CircleShape)
+                                .padding(2.5.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (ch.avatar != null) {
+                                AsyncImage(
+                                    model = ch.avatar,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
                                 Text(
                                     ch.name.take(1).uppercase(),
-                                    style = MaterialTheme.typography.titleLarge
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                         Text(
                             ch.name,
-                            modifier = Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -247,10 +426,10 @@ fun ProfileScreen(
             }
         }
 
-        // Playlist
-        SectionTitle("Playlist")
+        // Playlists Row
+        ProfileSectionTitle(tr("Playlists", "Playlist"))
         if (playlists.isEmpty()) {
-            EmptyText("Abhi koi playlist nahi")
+            EmptyGlassNote(tr("No playlists yet", "Abhi koi playlist nahi"))
         } else {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -260,7 +439,9 @@ fun ProfileScreen(
                     Column(
                         Modifier
                             .width(168.dp)
+                            .glassSurface(corner = 16.dp)
                             .clickable { onOpenPlaylist(p.id) }
+                            .padding(8.dp)
                     ) {
                         AsyncImage(
                             model = p.thumb,
@@ -269,25 +450,28 @@ fun ProfileScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         )
                         Text(
                             p.name,
-                            modifier = Modifier.padding(top = 4.dp),
+                            modifier = Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            "${p.count} songs",
+                            tr("${p.count} tracks", "${p.count} songs"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 item {
-                    SeeAllTile("See all\n${playlists.size}") { onSeeAll("playlist") }
+                    SeeAllTile("${tr("See all", "Sab dekho")}\n${playlists.size}") {
+                        onSeeAll("playlist")
+                    }
                 }
             }
         }
@@ -298,7 +482,7 @@ fun ProfileScreen(
     if (showPicker) {
         AlertDialog(
             onDismissRequest = { showPicker = false },
-            title = { Text("Profile photo") },
+            title = { Text(tr("Profile avatar", "Profile photo")) },
             text = {
                 Column {
                     (0 until 2).forEach { r ->
@@ -318,7 +502,7 @@ fun ProfileScreen(
                                         .then(
                                             if (sel) Modifier.border(
                                                 3.dp,
-                                                MaterialTheme.colorScheme.primary,
+                                                n.accentEnd,
                                                 CircleShape
                                             ) else Modifier
                                         )
@@ -334,43 +518,97 @@ fun ProfileScreen(
             },
             confirmButton = {
                 TextButton(onClick = { pickPhoto.launch("image/*") }) {
-                    Text("Gallery se photo")
+                    Text(tr("Choose from gallery", "Gallery se photo"))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Close") }
+                TextButton(onClick = { showPicker = false }) { Text(tr("Close", "Close")) }
             }
         )
     }
 }
 
 @Composable
-private fun SectionTitle(title: String) {
-    Text(
-        title,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.titleMedium
-    )
+private fun StatChip(
+    count: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val n = MaterialTheme.neon
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(n.glassFill)
+            .border(1.dp, n.glassBorderSoft, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = n.accentEnd
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
-private fun EmptyText(text: String) {
-    Text(
-        text,
-        modifier = Modifier.padding(horizontal = 16.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+private fun ProfileSectionTitle(title: String) {
+    val n = MaterialTheme.neon
+    Row(
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(17.dp)
+                .clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(n.accentStart, n.accentEnd)))
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun EmptyGlassNote(text: String) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .glassSurface(corner = 14.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable
 private fun SeeAllTile(label: String, onClick: () -> Unit) {
+    val n = MaterialTheme.neon
     Box(
         Modifier
-            .width(168.dp)
-            .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .width(150.dp)
+            .aspectRatio(16f / 11f)
+            .glassSurface(corner = 16.dp, accentBorder = true)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -378,13 +616,14 @@ private fun SeeAllTile(label: String, onClick: () -> Unit) {
             label,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
+            fontWeight = FontWeight.Bold,
+            color = n.accentEnd
         )
     }
 }
 
 @Composable
-private fun SongRow(
+private fun ProfileSongRow(
     title: String,
     kind: String,
     songs: List<Song>,
@@ -392,10 +631,10 @@ private fun SongRow(
     onPlay: (List<Song>, Int) -> Unit,
     onSeeAll: (String) -> Unit
 ) {
-    SectionTitle(title)
+    ProfileSectionTitle(title)
 
     if (songs.isEmpty()) {
-        EmptyText(emptyText)
+        EmptyGlassNote(emptyText)
         return
     }
 
@@ -408,30 +647,53 @@ private fun SongRow(
             val s = shown[i]
             Column(
                 Modifier
-                    .width(168.dp)
+                    .width(166.dp)
+                    .glassSurface(corner = 16.dp)
                     .clickable { onPlay(songs, i) }
+                    .padding(8.dp)
             ) {
-                AsyncImage(
-                    model = s.thumb,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
+                ) {
+                    AsyncImage(
+                        model = s.thumb,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(5.dp)
+                            .size(24.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.62f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 Text(
                     s.title,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                     style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
         item {
-            SeeAllTile("See all\n${songs.size}") { onSeeAll(kind) }
+            SeeAllTile("${tr("See all", "Sab dekho")}\n${songs.size}") { onSeeAll(kind) }
         }
     }
 }
