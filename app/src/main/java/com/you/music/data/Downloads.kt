@@ -43,7 +43,7 @@ object Downloads {
     private val _pending = MutableStateFlow<List<Pending>>(emptyList())
     val pending: StateFlow<List<Pending>> = _pending
 
-    // sirf chalte hue downloads (service isse notification dikhati hai)
+    // Active downloads tracked for DownloadService notification
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val progress: StateFlow<Map<String, Float>> = _progress
 
@@ -53,7 +53,7 @@ object Downloads {
     private val writers = HashMap<String, CacheWriter>()
     private val running = HashSet<String>()
 
-    // Download kiye hue video ki quality: 0 = Auto (360p), warna 480/720/1080
+    // Downloaded video quality: 0 = Auto (360p), else 480/720/1080
     private val videoQ = ConcurrentHashMap<String, Int>()
 
     fun videoQualityOf(url: String): Int? = videoQ[url]
@@ -64,7 +64,10 @@ object Downloads {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        prefs = appContext.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+        prefs = appContext.getSharedPreferences(
+            Accounts.storeName("downloads"),
+            Context.MODE_PRIVATE
+        )
         _downloads.value = loadSongs("list")
         _videos.value = loadSongs("videos")
         _pending.value = loadPending()
@@ -75,27 +78,32 @@ object Downloads {
         if (_downloads.value.any { it.url == song.url }) remove(song) else download(song)
     }
 
-        fun download(song: Song) {
+    fun download(song: Song) {
         if (Privacy.isActive()) {
-            _error.value = "Privacy mode me download abhi band hai"
+            _error.value = UiText.pick(
+                "Downloads are disabled in Privacy mode",
+                "Privacy mode me download abhi band hai"
+            )
             return
         }
         if (_downloads.value.any { it.url == song.url }) return
         _error.value = null
         launchDownload(song, false, 0)
-        }
+    }
 
-    /** quality: 0 = Auto (360p ek file), warna HD height jaise 480, 720, 1080 */
-        fun downloadVideo(song: Song, quality: Int = 0) {
+    /** quality: 0 = Auto (single 360p file), else HD height such as 480, 720, 1080 */
+    fun downloadVideo(song: Song, quality: Int = 0) {
         if (Privacy.isActive()) {
-            _error.value = "Privacy mode me download abhi band hai"
+            _error.value = UiText.pick(
+                "Downloads are disabled in Privacy mode",
+                "Privacy mode me download abhi band hai"
+            )
             return
         }
         if (_videos.value.any { it.url == song.url }) return
         _error.value = null
         launchDownload(song, true, quality)
-        }
-        
+    }
 
     fun pause(p: Pending) {
         val key = keyOf(p)
@@ -132,7 +140,6 @@ object Downloads {
 
     fun remove(song: Song) {
         scope.launch {
-            // HD video ko offline chalne ke liye isi audio ki zaroorat hoti hai
             val needsAudio = (videoQ[song.url] ?: 0) > 0 &&
                 _videos.value.any { it.url == song.url }
             if (!needsAudio) removeCache(song.url)
@@ -159,7 +166,7 @@ object Downloads {
     private fun removeCache(key: String) {
         try {
             AudioCache.downloadCache.removeResource(key)
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             // ignore
         }
     }
@@ -273,8 +280,8 @@ object Downloads {
                 appContext,
                 Intent(appContext, DownloadService::class.java)
             )
-        } catch (e: Throwable) {
-            // service na chale to bhi download app khuli rehne par chalega
+        } catch (_: Throwable) {
+            // download still runs while app stays open
         }
     }
 
@@ -319,7 +326,7 @@ object Downloads {
         return try {
             val arr = JSONArray(prefs.getString(name, "[]"))
             (0 until arr.length()).map { songFrom(arr.getJSONObject(it)) }
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -329,7 +336,7 @@ object Downloads {
         try {
             val o = JSONObject(prefs.getString("videoq", "{}"))
             o.keys().forEach { k -> videoQ[k] = o.getInt(k) }
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             // ignore
         }
     }
@@ -341,7 +348,7 @@ object Downloads {
                 val o = arr.getJSONObject(it)
                 Pending(songFrom(o), o.optBoolean("video", false), true, 0f, o.optInt("q", 0))
             }
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
