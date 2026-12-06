@@ -2,22 +2,42 @@ package com.you.music.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -25,20 +45,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,25 +75,40 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import com.you.music.R
 import com.you.music.data.Downloads
 import com.you.music.data.History
 import com.you.music.data.Likes
 import com.you.music.data.MusicRepository
 import com.you.music.data.PlaybackMode
 import com.you.music.data.Playlists
+import com.you.music.data.Privacy
 import com.you.music.data.SearchMode
 import com.you.music.data.Song
+import com.you.music.data.UiText
 import com.you.music.data.toMediaItem
+import com.you.music.data.tr
 import com.you.music.ui.theme.ThemeManager
 import com.you.music.ui.theme.ThemeSettings
+import com.you.music.ui.theme.neon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -104,11 +141,11 @@ fun rememberPlayerState(controller: MediaController?): UiPlayerState {
             state.title = controller.mediaMetadata.title?.toString() ?: ""
             state.artist = controller.mediaMetadata.artist?.toString() ?: ""
             state.artwork = controller.mediaMetadata.artworkUri?.toString()
-                        com.you.music.data.Privacy.realOf(state.mediaId)?.let {
+            Privacy.realOf(state.mediaId)?.let {
                 state.title = it.title
                 state.artist = it.artist
                 state.artwork = it.thumb
-                        }
+            }
             state.isPlaying = controller.isPlaying
             state.buffering = controller.playbackState == Player.STATE_BUFFERING
             state.shuffle = controller.shuffleModeEnabled
@@ -151,7 +188,7 @@ fun MusicApp(
 ) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-        RestoreVideoOnReturn(controller)
+    RestoreVideoOnReturn(controller)
 
     // 0 = Video, 1 = Music, 2 = Profile
     var mainTab by remember { mutableIntStateOf(1) }
@@ -166,13 +203,13 @@ fun MusicApp(
     var showSettings by remember { mutableStateOf(false) }
     var showWatch by remember { mutableStateOf(false) }
     var qualityTarget by remember { mutableStateOf<Song?>(null) }
-        var miniVideoOff by remember { mutableStateOf(false) }
-            var showPrivacy by remember { mutableStateOf(false) }
+    var miniVideoOff by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
     var browserQuery by remember { mutableStateOf("") }
     BackHandler(enabled = showPrivacy) { showPrivacy = false }
     var crash by remember { mutableStateOf(lastCrash) }
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableIntStateOf(0) }
 
     var collection by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
 
@@ -189,8 +226,8 @@ fun MusicApp(
     val playlists by Playlists.all.collectAsState()
     val recent by History.recent.collectAsState()
     val videoDl by Downloads.videos.collectAsState()
-        val videoMode by PlaybackMode.video.collectAsState()
-            var inPip by remember { mutableStateOf(false) }
+    val videoMode by PlaybackMode.video.collectAsState()
+    var inPip by remember { mutableStateOf(false) }
     PipEffect(
         enabled = videoMode && state.hasMedia && state.isPlaying,
         controller = controller,
@@ -210,14 +247,14 @@ fun MusicApp(
         else -> recent
     }
 
-    // 5 second se zyada suna to "Recent" me jodo
+    // Add to history if listened for more than 5 seconds
     LaunchedEffect(state.mediaId) {
         if (state.mediaId.isNotEmpty()) {
             delay(5000)
             if (state.mediaId.isNotEmpty() && state.title.isNotEmpty()) {
-                                val played = Song(state.title, state.artist, state.mediaId, state.artwork)
-                if (com.you.music.data.Privacy.isActive()) {
-                    com.you.music.data.Privacy.logPlay(played, videoMode)
+                val played = Song(state.title, state.artist, state.mediaId, state.artwork)
+                if (Privacy.isActive()) {
+                    Privacy.logPlay(played, videoMode)
                 } else {
                     History.add(played)
                 }
@@ -249,10 +286,12 @@ fun MusicApp(
             searchActive = true
             val m = mode
             scope.launch {
-                status = "Searching..."
+                status = UiText.pick("Searching...", "Search ho raha hai...")
                 try {
                     results = MusicRepository.search(query, m)
-                    status = if (results.isEmpty()) "Kuch nahi mila" else ""
+                    status = if (results.isEmpty()) {
+                        UiText.pick("No results found", "Kuch nahi mila")
+                    } else ""
                 } catch (e: Throwable) {
                     status = "Search error: ${e.javaClass.simpleName}: ${e.message}"
                 }
@@ -260,7 +299,7 @@ fun MusicApp(
         }
     }
 
-        val playRaw: (List<Song>, Int) -> Unit = { list, index ->
+    val playRaw: (List<Song>, Int) -> Unit = { list, index ->
         controller?.let { c ->
             c.setMediaItems(list.map { it.toMediaItem() }, index, 0L)
             c.prepare()
@@ -299,535 +338,781 @@ fun MusicApp(
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
 
-        val playVideos: (List<Song>, Int) -> Unit = { list, index ->
+    val playVideos: (List<Song>, Int) -> Unit = { list, index ->
         PlaybackMode.set(controller, true)
         playRaw(list, index)
         miniVideoOff = false
         showWatch = true
-        }
+    }
 
     val isHome = tab == 0 && !searchActive && col == null
     val infoLine = state.error?.let { "Player error: $it" } ?: dlError ?: status
     val currentPlaylistId = if (tab == 3) openPlaylist?.id else null
 
-        if (inPip) {
+    if (inPip) {
         VideoSurface(controller, Modifier.fillMaxSize())
-    } else Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f)) {
-
-                if (mainTab == 0) {
-                    VideoScreen(
-                        downloadedVideos = videoDl,
-                        pending = pendingDl,
-                        onPlay = { list, index -> playVideos(list, index) },
-                                                onBrowser = { q ->
-                            browserQuery = q
-                            showBrowser = true
-                        },
-                        onDownload = { qualityTarget = it },
-                        onSettings = { showSettings = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else if (mainTab == 2) {
-                    val sec = profileSection
-                    if (sec == null) {
-                        ProfileScreen(
-                            recent = recent,
-                            downloaded = downloaded,
-                            liked = liked,
-                            playlists = playlists.map {
-                                PlaylistCard(
-                                    it.id,
-                                    it.name,
-                                    it.songs.firstOrNull()?.thumb,
-                                    it.songs.size
-                                )
+    } else {
+        NeonBackdrop {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Column(Modifier.weight(1f)) {
+                    if (mainTab == 0) {
+                        VideoScreen(
+                            downloadedVideos = videoDl,
+                            pending = pendingDl,
+                            onPlay = { list, index -> playVideos(list, index) },
+                            onBrowser = { q ->
+                                browserQuery = q
+                                showBrowser = true
                             },
-                            onPlay = { list, index -> playList(list, index) },
-                            onSeeAll = { kind ->
-                                if (kind == "playlist") {
+                            onDownload = { qualityTarget = it },
+                            onSettings = { showSettings = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else if (mainTab == 2) {
+                        val sec = profileSection
+                        if (sec == null) {
+                            ProfileScreen(
+                                recent = recent,
+                                downloaded = downloaded,
+                                liked = liked,
+                                playlists = playlists.map {
+                                    PlaylistCard(
+                                        it.id,
+                                        it.name,
+                                        it.songs.firstOrNull()?.thumb,
+                                        it.songs.size
+                                    )
+                                },
+                                onPlay = { list, index -> playList(list, index) },
+                                onSeeAll = { kind ->
+                                    if (kind == "playlist") {
+                                        mainTab = 1
+                                        tab = 3
+                                        openPlaylistId = null
+                                        searchActive = false
+                                        collection = null
+                                    } else {
+                                        profileSection = kind
+                                    }
+                                },
+                                onPrivacy = { showPrivacy = true },
+                                onOpenPlaylist = { id ->
                                     mainTab = 1
                                     tab = 3
-                                    openPlaylistId = null
+                                    openPlaylistId = id
                                     searchActive = false
                                     collection = null
-                                } else {
-                                    profileSection = kind
-                                }
-                            },
-                                                        onPrivacy = { showPrivacy = true },
-                            onOpenPlaylist = { id ->
-                                mainTab = 1
-                                tab = 3
-                                openPlaylistId = id
-                                searchActive = false
-                                collection = null
-                            },
-                            onSettings = { showSettings = true }
-                        )
-                    } else if (sec == "download") {
-                        DownloadScreen(
-                            songs = downloaded,
-                            videos = videoDl,
-                            pending = pendingDl,
-                            onBack = { profileSection = null },
-                            onPlaySong = { list, index -> playList(list, index) },
-                            onPlayVideo = { list, index -> playVideos(list, index) },
-                            onDeleteSong = { Downloads.remove(it) },
-                            onDeleteVideo = { Downloads.removeVideo(it) },
-                            onPause = { Downloads.pause(it) },
-                            onResume = { Downloads.resume(it) },
-                            onCancel = { Downloads.cancel(it) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        val list = when (sec) {
-                            "recent" -> recent
-                            "liked" -> liked
-                            else -> downloaded
-                        }
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = { profileSection = null }) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                            }
-                            Text(
-                                when (sec) {
-                                    "recent" -> "Recent"
-                                    "liked" -> "Liked"
-                                    else -> "Download"
                                 },
-                                style = MaterialTheme.typography.titleLarge
+                                onSettings = { showSettings = true }
                             )
-                        }
-                        LazyColumn(Modifier.weight(1f)) {
-                            itemsIndexed(list) { index, song ->
-                                TrackItem(
-                                    song = song,
-                                    isDownloaded = downloaded.any { it.url == song.url },
-                                    progress = progressMap[song.url],
-                                    onClick = { playList(list, index) },
-                                    onPlayNext = { playNext(song) },
-                                    onAddToQueue = { addToQueue(song) },
-                                    onDownloadToggle = { Downloads.toggle(song) },
-                                    isLiked = liked.any { it.url == song.url },
-                                    onLikeToggle = { Likes.toggle(song) },
-                                    onAddToPlaylist = { addTarget = song },
-                                    onRemove = null
-                                )
-                            }
-                        }
-                    }
-                } else {
-
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, top = 12.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = RoundedCornerShape(28.dp),
-                            placeholder = { Text("Search song") },
-                                                        leadingIcon = {
-                                Icon(
-                                    Icons.Rounded.Search,
-                                    contentDescription = "Search",
-                                    modifier = Modifier.pointerInput(Unit) {
-                                        detectTapGestures(onDoubleTap = {
-                                            browserQuery = query
-                                            showBrowser = true
-                                        })
-                                    }
-                                )
-                            },
-                            trailingIcon = {
-                                if (query.isNotEmpty() || searchActive) {
-                                    IconButton(onClick = clearSearch) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                                    }
-                                }
-                            },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { doSearch() })
-                        )
-                        IconButton(onClick = { showSettings = true }) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Settings")
-                        }
-                    }
-
-                    val c = crash
-                    if (c != null) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(
-                                "Last crash (screenshot bhejo):",
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            SelectionContainer {
-                                Text(
-                                    c.take(2500),
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 240.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            Button(onClick = { crash = null }) { Text("Close") }
-                        }
-                    }
-
-                    Row(
-                        Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = tab == 0,
-                            onClick = {
-                                tab = 0
-                                searchActive = false
-                                collection = null
-                            },
-                            label = { Text("Home") }
-                        )
-                        FilterChip(
-                            selected = tab == 1,
-                            onClick = { tab = 1 },
-                            label = { Text("Offline ${downloaded.size}") }
-                        )
-                        FilterChip(
-                            selected = tab == 2,
-                            onClick = { tab = 2 },
-                            label = { Text("Liked ${liked.size}") }
-                        )
-                        FilterChip(
-                            selected = tab == 3,
-                            onClick = {
-                                tab = 3
-                                openPlaylistId = null
-                            },
-                            label = { Text("Playlists ${playlists.size}") }
-                        )
-                        FilterChip(
-                            selected = tab == 4,
-                            onClick = { tab = 4 },
-                            label = { Text("Recent") }
-                        )
-                    }
-
-                    if (isHome) {
-                        HomeScreen(
-                            onPlay = { list, index -> playList(list, index) },
-                            onOpenCollection = { title, songs -> collection = title to songs },
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else if (tab == 3 && openPlaylist == null) {
-                        Column(Modifier.weight(1f)) {
-                            OutlinedButton(
-                                onClick = { showImport = true },
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            ) { Text("Import from YouTube link") }
-                            PlaylistList(
-                                playlists = playlists,
-                                onOpen = { openPlaylistId = it },
-                                onNew = {
-                                    createThenAdd = null
-                                    showCreate = true
-                                },
+                        } else if (sec == "download") {
+                            DownloadScreen(
+                                songs = downloaded,
+                                videos = videoDl,
+                                pending = pendingDl,
+                                onBack = { profileSection = null },
+                                onPlaySong = { list, index -> playList(list, index) },
+                                onPlayVideo = { list, index -> playVideos(list, index) },
+                                onDeleteSong = { Downloads.remove(it) },
+                                onDeleteVideo = { Downloads.removeVideo(it) },
+                                onPause = { Downloads.pause(it) },
+                                onResume = { Downloads.resume(it) },
+                                onCancel = { Downloads.cancel(it) },
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                    } else {
-                        if (searchActive && tab == 0) {
+                        } else {
+                            val list = when (sec) {
+                                "recent" -> recent
+                                "liked" -> liked
+                                else -> downloaded
+                            }
                             Row(
-                                Modifier.padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                listOf(
-                                    SearchMode.ALL to "All",
-                                    SearchMode.SONGS to "Songs",
-                                    SearchMode.VIDEOS to "Videos"
-                                ).forEach { (m, label) ->
-                                    FilterChip(
-                                        selected = mode == m,
-                                        onClick = {
-                                            mode = m
-                                            doSearch()
-                                        },
-                                        label = { Text(label) }
+                                GlassIconButton(onClick = { profileSection = null }) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    when (sec) {
+                                        "recent" -> tr("Recent", "Recent")
+                                        "liked" -> tr("Liked Songs", "Liked Gaane")
+                                        else -> tr("Downloads", "Download")
+                                    },
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                            }
+                            LazyColumn(Modifier.weight(1f)) {
+                                itemsIndexed(list) { index, song ->
+                                    TrackItem(
+                                        song = song,
+                                        isDownloaded = downloaded.any { it.url == song.url },
+                                        progress = progressMap[song.url],
+                                        onClick = { playList(list, index) },
+                                        onPlayNext = { playNext(song) },
+                                        onAddToQueue = { addToQueue(song) },
+                                        onDownloadToggle = { Downloads.toggle(song) },
+                                        isLiked = liked.any { it.url == song.url },
+                                        onLikeToggle = { Likes.toggle(song) },
+                                        onAddToPlaylist = { addTarget = song },
+                                        onRemove = null
                                     )
                                 }
                             }
                         }
-
-                        if (col != null) {
-                            CollectionHeader(
-                                name = col.first,
-                                onBack = { collection = null },
-                                onPlayAll = {
-                                    if (col.second.isNotEmpty()) playList(col.second, 0)
-                                }
+                    } else {
+                        // Music Tab Top Brand Bar
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_art),
+                                contentDescription = "MyMusic Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(
+                                        1.dp,
+                                        neonGradientBrush(),
+                                        RoundedCornerShape(10.dp)
+                                    )
                             )
-                        }
-
-                        if (tab == 3 && openPlaylist != null) {
-                            PlaylistHeader(
-                                name = openPlaylist.name,
-                                onBack = { openPlaylistId = null },
-                                onPlayAll = {
-                                    if (openPlaylist.songs.isNotEmpty()) playList(openPlaylist.songs, 0)
-                                },
-                                onDelete = {
-                                    Playlists.delete(openPlaylist.id)
-                                    openPlaylistId = null
-                                }
-                            )
-                        }
-
-                        if (infoLine.isNotBlank()) {
-                            Text(
-                                infoLine,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        val emptyText = when {
-                            tab == 1 && downloaded.isEmpty() ->
-                                "Abhi koi download nahi. Gaane ke 3-dot menu se Download dabao."
-                            tab == 2 && liked.isEmpty() ->
-                                "Abhi koi liked gaana nahi. Player me ♥ dabao."
-                            tab == 3 && openPlaylist != null && openPlaylist.songs.isEmpty() ->
-                                "Ye playlist khali hai. Gaane ke 3-dot menu se Add to playlist karo."
-                            tab == 4 && recent.isEmpty() ->
-                                "Abhi kuch nahi suna. Jo gaana 5 second se zyada sunoge, yahan aayega."
-                            else -> null
-                        }
-                        if (emptyText != null) {
-                            Text(
-                                emptyText,
-                                modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        LazyColumn(Modifier.weight(1f)) {
-                            itemsIndexed(shown) { index, song ->
-                                TrackItem(
-                                    song = song,
-                                    isDownloaded = downloaded.any { it.url == song.url },
-                                    progress = progressMap[song.url],
-                                    onClick = { playList(shown, index) },
-                                    onPlayNext = { playNext(song) },
-                                    onAddToQueue = { addToQueue(song) },
-                                    onDownloadToggle = { Downloads.toggle(song) },
-                                    isLiked = liked.any { it.url == song.url },
-                                    onLikeToggle = { Likes.toggle(song) },
-                                    onAddToPlaylist = { addTarget = song },
-                                    onRemove = currentPlaylistId?.let { pid ->
-                                        { Playlists.removeSong(pid, song.url) }
-                                    }
+                            Spacer(Modifier.width(10.dp))
+                            NeonBrandTitle(fontSize = 22.sp)
+                            Spacer(Modifier.weight(1f))
+                            GlassIconButton(onClick = { showSettings = true }, size = 40.dp) {
+                                Icon(
+                                    Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
-                    }
 
+                        // Neon Glass Search Pill (double-tap search icon opens Browser)
+                        NeonSearchBar(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = tr("Search songs, artists, videos...", "Gaana ya artist search karo..."),
+                            showClear = query.isNotEmpty() || searchActive,
+                            onClear = clearSearch,
+                            onSearch = doSearch,
+                            onDoubleTapIcon = {
+                                browserQuery = query
+                                showBrowser = true
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
+
+                        val c = crash
+                        if (c != null) {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                                    .glassSurface(corner = 18.dp, strong = true)
+                                    .padding(14.dp)
+                            ) {
+                                Text(
+                                    tr("Last crash report:", "Last crash (screenshot bhejo):"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                SelectionContainer {
+                                    Text(
+                                        c.take(2500),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 200.dp)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(vertical = 8.dp),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Button(onClick = { crash = null }) { Text(tr("Dismiss", "Close")) }
+                            }
+                        }
+
+                        // Neon Glass Library Filter Pills
+                        Row(
+                            Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NeonChip(
+                                selected = tab == 0,
+                                label = tr("Home", "Home"),
+                                icon = Icons.Rounded.Home,
+                                onClick = {
+                                    tab = 0
+                                    searchActive = false
+                                    collection = null
+                                }
+                            )
+                            NeonChip(
+                                selected = tab == 1,
+                                label = "${tr("Offline", "Offline")} ${downloaded.size}",
+                                icon = Icons.Rounded.DownloadDone,
+                                onClick = { tab = 1 }
+                            )
+                            NeonChip(
+                                selected = tab == 2,
+                                label = "${tr("Liked", "Liked")} ${liked.size}",
+                                icon = Icons.Rounded.Favorite,
+                                onClick = { tab = 2 }
+                            )
+                            NeonChip(
+                                selected = tab == 3,
+                                label = "${tr("Playlists", "Playlists")} ${playlists.size}",
+                                icon = Icons.Rounded.QueueMusic,
+                                onClick = {
+                                    tab = 3
+                                    openPlaylistId = null
+                                }
+                            )
+                            NeonChip(
+                                selected = tab == 4,
+                                label = tr("Recent", "Recent"),
+                                icon = Icons.Rounded.History,
+                                onClick = { tab = 4 }
+                            )
+                        }
+
+                        if (isHome) {
+                            HomeScreen(
+                                onPlay = { list, index -> playList(list, index) },
+                                onOpenCollection = { title, songs -> collection = title to songs },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else if (tab == 3 && openPlaylist == null) {
+                            Column(Modifier.weight(1f)) {
+                                NeonChip(
+                                    selected = false,
+                                    label = tr("Import from YouTube link", "YouTube link se import karo"),
+                                    icon = Icons.Rounded.Link,
+                                    onClick = { showImport = true },
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                                PlaylistList(
+                                    playlists = playlists,
+                                    onOpen = { openPlaylistId = it },
+                                    onNew = {
+                                        createThenAdd = null
+                                        showCreate = true
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
+                            if (searchActive && tab == 0) {
+                                Row(
+                                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        SearchMode.ALL to tr("All", "All"),
+                                        SearchMode.SONGS to tr("Songs", "Songs"),
+                                        SearchMode.VIDEOS to tr("Videos", "Videos")
+                                    ).forEach { (m, label) ->
+                                        NeonChip(
+                                            selected = mode == m,
+                                            label = label,
+                                            onClick = {
+                                                mode = m
+                                                doSearch()
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (col != null) {
+                                CollectionHeader(
+                                    name = col.first,
+                                    onBack = { collection = null },
+                                    onPlayAll = {
+                                        if (col.second.isNotEmpty()) playList(col.second, 0)
+                                    }
+                                )
+                            }
+
+                            if (tab == 3 && openPlaylist != null) {
+                                PlaylistHeader(
+                                    name = openPlaylist.name,
+                                    onBack = { openPlaylistId = null },
+                                    onPlayAll = {
+                                        if (openPlaylist.songs.isNotEmpty()) playList(openPlaylist.songs, 0)
+                                    },
+                                    onDelete = {
+                                        Playlists.delete(openPlaylist.id)
+                                        openPlaylistId = null
+                                    }
+                                )
+                            }
+
+                            if (infoLine.isNotBlank()) {
+                                Text(
+                                    infoLine,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            val emptyText = when {
+                                tab == 1 && downloaded.isEmpty() ->
+                                    tr(
+                                        "No offline downloads yet. Tap the 3-dot menu on any track to download.",
+                                        "Abhi koi download nahi. Gaane ke 3-dot menu se Download dabao."
+                                    )
+                                tab == 2 && liked.isEmpty() ->
+                                    tr(
+                                        "No liked tracks yet. Tap the heart icon in the player.",
+                                        "Abhi koi liked gaana nahi. Player me ♥ dabao."
+                                    )
+                                tab == 3 && openPlaylist != null && openPlaylist.songs.isEmpty() ->
+                                    tr(
+                                        "This playlist is empty. Use the 3-dot menu on any song to add it here.",
+                                        "Ye playlist khali hai. Gaane ke 3-dot menu se Add to playlist karo."
+                                    )
+                                tab == 4 && recent.isEmpty() ->
+                                    tr(
+                                        "Nothing played yet. Songs played for 5+ seconds appear here.",
+                                        "Abhi kuch nahi suna. Jo gaana 5 second se zyada sunoge, yahan aayega."
+                                    )
+                                else -> null
+                            }
+                            if (emptyText != null) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp)
+                                        .glassSurface(corner = 18.dp)
+                                        .padding(16.dp)
+                                ) {
+                                    Text(
+                                        emptyText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            LazyColumn(Modifier.weight(1f)) {
+                                itemsIndexed(shown) { index, song ->
+                                    TrackItem(
+                                        song = song,
+                                        isDownloaded = downloaded.any { it.url == song.url },
+                                        progress = progressMap[song.url],
+                                        onClick = { playList(shown, index) },
+                                        onPlayNext = { playNext(song) },
+                                        onAddToQueue = { addToQueue(song) },
+                                        onDownloadToggle = { Downloads.toggle(song) },
+                                        isLiked = liked.any { it.url == song.url },
+                                        onLikeToggle = { Likes.toggle(song) },
+                                        onAddToPlaylist = { addTarget = song },
+                                        onRemove = currentPlaylistId?.let { pid ->
+                                            { Playlists.removeSong(pid, song.url) }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
+
+                // Floating MiniPlayer / MiniVideoBar
+                AnimatedVisibility(
+                    visible = state.hasMedia,
+                    enter = slideInVertically { it / 2 } + fadeIn(),
+                    exit = slideOutVertically { it / 2 } + fadeOut()
+                ) {
+                    if (videoMode && !showWatch && !showPlayer && !miniVideoOff) {
+                        MiniVideoBar(
+                            state = state,
+                            controller = controller,
+                            onOpen = { showWatch = true },
+                            onClose = {
+                                controller?.pause()
+                                miniVideoOff = true
+                            }
+                        )
+                    } else {
+                        MiniPlayer(
+                            state = state,
+                            onOpen = { showPlayer = true },
+                            onToggle = toggle,
+                            onNext = { controller?.seekToNextMediaItem() },
+                            onPrev = { controller?.seekToPreviousMediaItem() }
+                        )
+                    }
+                }
+
+                // Floating Neon Glass Bottom Navigation Bar
+                NeonBottomBar(
+                    selectedTab = mainTab,
+                    onSelect = { mainTab = it }
+                )
             }
 
-                        if (state.hasMedia) {
-                if (videoMode && !showWatch && !showPlayer && !miniVideoOff) {
-                    MiniVideoBar(
+            // Full-screen Overlay Screens
+            AnimatedVisibility(
+                visible = showWatch,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it }
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.neon.surfaceDeep)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    WatchScreen(
                         state = state,
                         controller = controller,
-                        onOpen = { showWatch = true },
-                        onClose = {
-                            controller?.pause()
-                            miniVideoOff = true
-                        }
-                    )
-                } else {
-                    MiniPlayer(
-                        state = state,
-                        onOpen = { showPlayer = true },
-                        onToggle = toggle,
-                        onNext = { controller?.seekToNextMediaItem() }
+                        downloadedVideos = videoDl,
+                        pending = pendingDl,
+                        onClose = { showWatch = false },
+                        onDownload = { qualityTarget = it }
                     )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = showPlayer,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it }
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.neon.surfaceDeep)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    NowPlayingScreen(state, controller, onClose = { showPlayer = false })
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showSettings,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it }
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.neon.surfaceDeep)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    SettingsScreen(settings, themeManager, onClose = { showSettings = false })
+                }
+            }
+
+            if (showPrivacy) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.neon.surfaceDeep)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    PrivacyScreen(
+                        controller = controller,
+                        onClose = { showPrivacy = false },
+                        onBrowser = {
+                            browserQuery = ""
+                            showBrowser = true
+                        },
+                        onPlay = { s, v ->
+                            if (v) {
+                                showPrivacy = false
+                                playVideos(listOf(s), 0)
+                            } else {
+                                playList(listOf(s), 0)
+                            }
                         }
-
-            NavigationBar {
-                NavigationBarItem(
-                    selected = mainTab == 0,
-                    onClick = { mainTab = 0 },
-                    icon = { Icon(Icons.Rounded.PlayArrow, contentDescription = "Video") },
-                    label = { Text("Video") }
-                )
-                NavigationBarItem(
-                    selected = mainTab == 1,
-                    onClick = { mainTab = 1 },
-                    icon = { Icon(Icons.Rounded.Home, contentDescription = "Music") },
-                    label = { Text("Music") }
-                )
-                NavigationBarItem(
-                    selected = mainTab == 2,
-                    onClick = { mainTab = 2 },
-                    icon = { Icon(Icons.Rounded.Person, contentDescription = "Profile") },
-                    label = { Text("Profile") }
-                )
+                    )
+                }
             }
-        }
 
-        // Overlay screens: pointerInput touch ko neeche wali list tak jaane se rokta hai
-        AnimatedVisibility(
-            visible = showWatch,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it }
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { } }
-            ) {
-                WatchScreen(
-                    state = state,
-                    controller = controller,
-                    downloadedVideos = videoDl,
-                    pending = pendingDl,
-                    onClose = { showWatch = false },
-                    onDownload = { qualityTarget = it }
-                )
+            if (showBrowser) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.neon.surfaceDeep)
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    BrowserScreen(
+                        initialQuery = browserQuery,
+                        onClose = { showBrowser = false }
+                    )
+                }
             }
-        }
 
-        AnimatedVisibility(
-            visible = showPlayer,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it }
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { } }
-            ) {
-                NowPlayingScreen(state, controller, onClose = { showPlayer = false })
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showSettings,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it }
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { } }
-            ) {
-                SettingsScreen(settings, themeManager, onClose = { showSettings = false })
-            }
-        }
-
-                if (showPrivacy) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { } }
-            ) {
-                PrivacyScreen(
-                    controller = controller,
-                    onClose = { showPrivacy = false },
-                    onBrowser = {
-                        browserQuery = ""
-                        showBrowser = true
-                    },
-                    onPlay = { s, v ->
-                        if (v) {
-                            showPrivacy = false
-                            playVideos(listOf(s), 0)
-                        } else {
-                            playList(listOf(s), 0)
-                        }
+            val qt = qualityTarget
+            if (qt != null) {
+                VideoQualityDialog(
+                    song = qt,
+                    onDismiss = { qualityTarget = null },
+                    onPick = { q ->
+                        Downloads.downloadVideo(qt, q)
+                        qualityTarget = null
                     }
                 )
             }
-        }
 
-        if (showBrowser) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures { } }
-            ) {
-                BrowserScreen(
-                    initialQuery = browserQuery,
-                    onClose = { showBrowser = false }
+            val target = addTarget
+            if (target != null) {
+                AddToPlaylistDialog(
+                    playlists = playlists,
+                    onDismiss = { addTarget = null },
+                    onPick = { id ->
+                        Playlists.addSong(id, target)
+                        addTarget = null
+                    },
+                    onNew = {
+                        createThenAdd = target
+                        addTarget = null
+                        showCreate = true
+                    }
+                )
+            }
+
+            if (showCreate) {
+                CreatePlaylistDialog(
+                    onDismiss = {
+                        showCreate = false
+                        createThenAdd = null
+                    },
+                    onCreate = { name ->
+                        val id = Playlists.create(name)
+                        createThenAdd?.let { Playlists.addSong(id, it) }
+                        createThenAdd = null
+                        showCreate = false
+                    }
+                )
+            }
+
+            if (showImport) {
+                ImportPlaylistDialog(
+                    onDismiss = { showImport = false },
+                    onDone = { showImport = false }
                 )
             }
         }
-        val qt = qualityTarget
-        if (qt != null) {
-            VideoQualityDialog(
-                song = qt,
-                onDismiss = { qualityTarget = null },
-                onPick = { q ->
-                    Downloads.downloadVideo(qt, q)
-                    qualityTarget = null
+    }
+}
+
+@Composable
+private fun NeonSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    showClear: Boolean,
+    onClear: () -> Unit,
+    onSearch: () -> Unit,
+    onDoubleTapIcon: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val n = MaterialTheme.neon
+    var focused by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .glassSurface(corner = 24.dp, strong = focused, accentBorder = focused)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = "Search",
+            tint = if (focused) n.accentEnd else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(20.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { onDoubleTapIcon() })
+                }
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                cursorBrush = SolidColor(n.accentEnd),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused }
+            )
+        }
+        if (showClear) {
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeonBottomBar(
+    selectedTab: Int,
+    onSelect: (Int) -> Unit
+) {
+    val n = MaterialTheme.neon
+    val shape = RoundedCornerShape(26.dp)
+    val items = listOf(
+        Triple(0, tr("Video", "Video"), Icons.Rounded.SmartDisplay),
+        Triple(1, tr("Music", "Music"), Icons.Rounded.MusicNote),
+        Triple(2, tr("Profile", "Profile"), Icons.Rounded.Person)
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+            .clip(shape)
+            .background(n.glassFillStrong, shape)
+            .border(
+                1.dp,
+                Brush.horizontalGradient(
+                    listOf(
+                        n.glassBorderSoft,
+                        n.accentStart.copy(alpha = 0.35f),
+                        n.accentEnd.copy(alpha = 0.35f),
+                        n.glassBorderSoft
+                    )
+                ),
+                shape
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        items.forEach { (index, label, icon) ->
+            NeonNavItem(
+                selected = selectedTab == index,
+                label = label,
+                icon = icon,
+                onClick = { onSelect(index) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun NeonNavItem(
+    selected: Boolean,
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val n = MaterialTheme.neon
+    val onAccent = neonOnAccent()
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.94f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "navScale"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "navColor"
+    )
+    val pillShape = RoundedCornerShape(20.dp)
+
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(pillShape)
+            .then(
+                if (selected) {
+                    Modifier.background(neonGradientBrush(), pillShape)
+                } else {
+                    Modifier
                 }
             )
-        }
-
-        val target = addTarget
-        if (target != null) {
-            AddToPlaylistDialog(
-                playlists = playlists,
-                onDismiss = { addTarget = null },
-                onPick = { id ->
-                    Playlists.addSong(id, target)
-                    addTarget = null
-                },
-                onNew = {
-                    createThenAdd = target
-                    addTarget = null
-                    showCreate = true
-                }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
             )
-        }
-
-        if (showCreate) {
-            CreatePlaylistDialog(
-                onDismiss = {
-                    showCreate = false
-                    createThenAdd = null
-                },
-                onCreate = { name ->
-                    val id = Playlists.create(name)
-                    createThenAdd?.let { Playlists.addSong(id, it) }
-                    createThenAdd = null
-                    showCreate = false
-                }
-            )
-        }
-
-        if (showImport) {
-            ImportPlaylistDialog(
-                onDismiss = { showImport = false },
-                onDone = { showImport = false }
-            )
-        }
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1
+        )
     }
 }
 
@@ -840,12 +1125,17 @@ private fun CollectionHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+        GlassIconButton(onClick = onBack, size = 40.dp) {
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                tint = MaterialTheme.colorScheme.onSurface
+            )
         }
+        Spacer(Modifier.width(10.dp))
         Text(
             name,
             modifier = Modifier.weight(1f),
@@ -853,6 +1143,11 @@ private fun CollectionHeader(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Button(onClick = onPlayAll) { Text("Play all") }
+        Spacer(Modifier.width(8.dp))
+        NeonGradientButton(
+            text = tr("Play all", "Play all"),
+            icon = Icons.Rounded.PlayArrow,
+            onClick = onPlayAll
+        )
     }
 }
