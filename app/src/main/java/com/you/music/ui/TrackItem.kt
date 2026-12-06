@@ -1,22 +1,32 @@
 package com.you.music.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,9 +36,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.you.music.data.Song
+import com.you.music.data.tr
+import com.you.music.ui.theme.neon
 
 @Composable
 fun TrackItem(
@@ -44,17 +60,23 @@ fun TrackItem(
     onAddToPlaylist: () -> Unit,
     onRemove: (() -> Unit)? = null
 ) {
+    val n = MaterialTheme.neon
     var menu by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .glassSurface(corner = 16.dp, strong = false)
+            .clickable(onClick = onClick)
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Art(song.thumb, Modifier.size(52.dp), 10.dp)
+            Art(song.thumb, Modifier.size(52.dp), 12.dp)
             Column(
                 Modifier
                     .weight(1f)
@@ -64,8 +86,10 @@ fun TrackItem(
                     song.title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     song.artist,
                     maxLines = 1,
@@ -78,48 +102,72 @@ fun TrackItem(
                 Icon(
                     Icons.Rounded.Favorite,
                     contentDescription = "Liked",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    tint = n.accentEnd,
+                    modifier = Modifier.size(17.dp)
                 )
             }
             if (isDownloaded) {
+                Spacer(Modifier.width(6.dp))
                 Icon(
                     Icons.Rounded.DownloadDone,
                     contentDescription = "Downloaded",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(20.dp)
+                    tint = n.accentStart,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Box {
                 IconButton(onClick = { menu = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = "More",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Play next") },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistPlay, contentDescription = null) },
+                        text = { Text(tr("Play next", "Agla chalao")) },
                         onClick = { menu = false; onPlayNext() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Add to queue") },
+                        leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null) },
+                        text = { Text(tr("Add to queue", "Queue me jodo")) },
                         onClick = { menu = false; onAddToQueue() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Add to playlist") },
+                        leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                        text = { Text(tr("Add to playlist", "Playlist me jodo")) },
                         onClick = { menu = false; onAddToPlaylist() }
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isLiked) "Unlike" else "Like") },
+                        leadingIcon = {
+                            Icon(
+                                if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null
+                            )
+                        },
+                        text = { Text(if (isLiked) tr("Unlike", "Unlike") else tr("Like", "Like")) },
                         onClick = { menu = false; onLikeToggle() }
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isDownloaded) "Remove download" else "Download") },
+                        leadingIcon = {
+                            Icon(
+                                if (isDownloaded) Icons.Rounded.Delete else Icons.Rounded.Download,
+                                contentDescription = null
+                            )
+                        },
+                        text = {
+                            Text(
+                                if (isDownloaded) tr("Remove download", "Download hatao")
+                                else tr("Download", "Download")
+                            )
+                        },
                         onClick = { menu = false; onDownloadToggle() }
                     )
                     if (onRemove != null) {
                         DropdownMenuItem(
-                            text = { Text("Remove from playlist") },
+                            leadingIcon = { Icon(Icons.Rounded.RemoveCircleOutline, contentDescription = null) },
+                            text = { Text(tr("Remove from playlist", "Playlist se hatao")) },
                             onClick = { menu = false; onRemove() }
                         )
                     }
@@ -127,13 +175,23 @@ fun TrackItem(
             }
         }
         if (progress != null) {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
+            Canvas(
+                Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(2.dp)
-            )
+                    .padding(horizontal = 10.dp)
+                    .padding(bottom = 6.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+            ) {
+                drawRect(color = n.glassBorderSoft)
+                val w = (size.width * progress.coerceIn(0f, 1f))
+                if (w > 0f) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(listOf(n.accentStart, n.accentEnd)),
+                        size = Size(w, size.height)
+                    )
+                }
+            }
         }
     }
 }
