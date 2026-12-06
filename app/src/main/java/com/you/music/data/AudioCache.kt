@@ -20,14 +20,14 @@ object AudioCache {
 
     private lateinit var app: Context
 
-        fun init(context: Context) {
+    fun init(context: Context) {
         app = context.applicationContext
         DataSaver.init(app)
-        }
+    }
 
     private val db by lazy { StandaloneDatabaseProvider(app) }
 
-    /** Jo gaane chale hain (audio + video): 512 MB, purane apne aap hat jate hain */
+    /** Stream cache (512 MB LRU) */
     val streamCache by lazy {
         SimpleCache(
             File(app.cacheDir, "stream"),
@@ -36,29 +36,26 @@ object AudioCache {
         )
     }
 
-    /** Jo gaane download kiye hain: kabhi apne aap delete nahi hote */
+    /** Offline downloads cache (never evicted automatically) */
     val downloadCache by lazy {
         SimpleCache(File(app.filesDir, "downloads"), NoOpCacheEvictor(), db)
     }
 
-    /**
-     * URI me m=audio / m=video / m=vo (video-only, HD) ho to wahi,
-     * warna abhi ka PlaybackMode.
-     */
     private fun wantsVideo(uri: Uri): Boolean {
         val m = uri.getQueryParameter("m")
         return if (m != null) m == "video" else PlaybackMode.video.value
     }
 
-    // Stream URL expire hota hai, isliye cache key gaane ka apna YouTube URL rakhte hain.
-    // Video / HD ke key alag, taaki audio wale se na mile.
+    // Separate keys for audio, custom language audio, progressive video, and HD video-only
     private val keyFactory = CacheKeyFactory { spec ->
         spec.key ?: run {
             val u = spec.uri.getQueryParameter("u")
+            val m = spec.uri.getQueryParameter("m")
+            val a = spec.uri.getQueryParameter("a")
             when {
                 u == null -> spec.uri.toString()
-                spec.uri.getQueryParameter("m") == "vo" ->
-                    "vo:" + spec.uri.getQueryParameter("q") + ":" + u
+                m == "vo" -> "vo:" + spec.uri.getQueryParameter("q") + ":" + u
+                !a.isNullOrBlank() -> "aud:$a:$u"
                 wantsVideo(spec.uri) -> "video:$u"
                 else -> u
             }
@@ -77,13 +74,14 @@ object AudioCache {
                 if (spec.uri.scheme == "yt" && videoUrl != null) {
                     try {
                         val m = spec.uri.getQueryParameter("m")
+                        val a = spec.uri.getQueryParameter("a")
                         val wantVideo = wantsVideo(spec.uri)
                         val q = spec.uri.getQueryParameter("q")?.toIntOrNull() ?: 480
                         val real = runBlocking {
                             when {
                                 m == "vo" -> MusicRepository.videoOnlyUrl(videoUrl, q)
                                 wantVideo -> MusicRepository.videoUrl(videoUrl)
-                                else -> MusicRepository.audioUrl(videoUrl)
+                                else -> MusicRepository.audioUrl(videoUrl, a)
                             }
                         }
                         spec.withUri(Uri.parse(real))
@@ -97,7 +95,7 @@ object AudioCache {
         )
     }
 
-    /** Player ke liye: pehle downloads dekho, phir stream cache, phir internet */
+    /** Player source: checks offline downloads -> stream cache -> network */
     fun playbackFactory(): DataSource.Factory {
         val streaming = CacheDataSource.Factory()
             .setCache(streamCache)
@@ -108,11 +106,11 @@ object AudioCache {
         return CacheDataSource.Factory()
             .setCache(downloadCache)
             .setCacheKeyFactory(keyFactory)
-            .setCacheWriteDataSinkFactory(null) // yahan sirf padhna, likhna nahi
+            .setCacheWriteDataSinkFactory(null)
             .setUpstreamDataSourceFactory(streaming)
     }
 
-    /** Download ke liye: seedha downloads cache me likhta hai */
+    /** Download writer source */
     fun downloadSource(): CacheDataSource =
         CacheDataSource.Factory()
             .setCache(downloadCache)
