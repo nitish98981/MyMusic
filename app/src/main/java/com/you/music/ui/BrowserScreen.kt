@@ -14,31 +14,36 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,13 +58,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.you.music.data.Privacy
+import com.you.music.data.tr
+import com.you.music.ui.theme.neon
 import java.net.URLEncoder
 
 private val domainRegex = Regex("^[\\w-]+(\\.[\\w-]+)+(:\\d+)?(/\\S*)?$")
@@ -91,13 +103,12 @@ private fun targetUrl(input: String, google: Boolean, priv: Boolean): String {
     return searchUrl(q, google, priv)
 }
 
-/** Page ke URL se search ka word nikalta hai (DuckDuckGo / Google) */
 private fun queryOf(url: String): String? = try {
     val u = Uri.parse(url)
     val host = u.host ?: ""
     if (host.contains("duckduckgo.com") || host.contains("google.")) u.getQueryParameter("q")
     else null
-} catch (e: Throwable) {
+} catch (_: Throwable) {
     null
 }
 
@@ -107,7 +118,7 @@ private fun displayOf(url: String): String {
     if (!q.isNullOrBlank()) return q
     val u = try {
         Uri.parse(url)
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         return url
     }
     val host = u.host ?: return url
@@ -125,7 +136,7 @@ private fun destroyTab(t: BrowserTab) {
         t.web.clearHistory()
         t.web.clearCache(true)
         t.web.destroy()
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         // ignore
     }
 }
@@ -134,6 +145,7 @@ private fun destroyTab(t: BrowserTab) {
 @Composable
 fun BrowserScreen(initialQuery: String, onClose: () -> Unit) {
     val ctx = LocalContext.current
+    val n = MaterialTheme.neon
     val focus = LocalFocusManager.current
     val priv by Privacy.active.collectAsState()
 
@@ -188,7 +200,6 @@ fun BrowserScreen(initialQuery: String, onClose: () -> Unit) {
                 if (!title.isNullOrBlank()) tab.title = title
             }
 
-            // Location kabhi nahi
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String,
                 callback: GeolocationPermissions.Callback
@@ -215,12 +226,10 @@ fun BrowserScreen(initialQuery: String, onClose: () -> Unit) {
 
     val tab = tabs.getOrNull(cur)
 
-    // Address bar: page badalne par uska naam / search word dikhao
     LaunchedEffect(tab?.id, tab?.url, editing) {
         if (!editing) text = displayOf(tab?.url ?: "")
     }
 
-    // Chip ko page ke engine ke hisaab se rakho
     LaunchedEffect(tab?.url) {
         val u = tab?.url ?: ""
         if (!priv) {
@@ -237,7 +246,6 @@ fun BrowserScreen(initialQuery: String, onClose: () -> Unit) {
         }
     }
 
-    // g ko seedha pass karte hain, taaki purani value use na ho
     val switchEngine: (Boolean) -> Unit = { g ->
         google = g
         val t = tabs.getOrNull(cur)
@@ -276,7 +284,7 @@ fun BrowserScreen(initialQuery: String, onClose: () -> Unit) {
         else onClose()
     }
 
-    // Band hote hi history, cookies aur cache sab saaf
+    // Wipe history, cookies, and web storage immediately on close
     DisposableEffect(Unit) {
         onDispose {
             tabs.forEach { destroyTab(it) }
@@ -287,120 +295,196 @@ fun BrowserScreen(initialQuery: String, onClose: () -> Unit) {
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Close")
-            }
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { editing = it.isFocused },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                placeholder = { Text("Search ya website") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (text.isNotEmpty()) {
-                        IconButton(onClick = { text = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { go(text) })
-            )
-            IconButton(onClick = { tab?.web?.reload() }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
-            }
-        }
+    NeonBackdrop(intensity = 0.7f) {
+        Column(Modifier.fillMaxSize()) {
+            // Neon Glass Address Bar
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlassIconButton(onClick = onClose, size = 40.dp) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Close",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
 
-        // Tabs
-        Row(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            tabs.forEachIndexed { i, t ->
-                FilterChip(
-                    selected = i == cur,
-                    onClick = { cur = i },
-                    label = { Text(t.title.ifBlank { "Tab ${i + 1}" }.take(14), maxLines = 1) },
-                    trailingIcon = {
-                        if (tabs.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .glassSurface(corner = 24.dp, strong = editing, accentBorder = editing)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (priv) Icons.Rounded.Lock else Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = if (priv || editing) n.accentEnd else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) {
+                            Text(
+                                text = tr("Search or enter URL", "Search ya website"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(n.accentEnd),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { go(text) }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { editing = it.isFocused }
+                        )
+                    }
+                    if (text.isNotEmpty()) {
+                        IconButton(
+                            onClick = { text = "" },
+                            modifier = Modifier.size(28.dp)
+                        ) {
                             Icon(
                                 Icons.Rounded.Close,
-                                contentDescription = "Tab band karo",
+                                contentDescription = "Clear",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                GlassIconButton(onClick = { tab?.web?.reload() }, size = 40.dp) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "Refresh",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
+            // Neon Tab Strip
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEachIndexed { i, t ->
+                    val selected = i == cur
+                    val fg = if (selected) neonOnAccent() else MaterialTheme.colorScheme.onSurfaceVariant
+                    val pillShape = RoundedCornerShape(50)
+                    Row(
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .then(
+                                if (selected) Modifier.background(neonGradientBrush(), pillShape)
+                                else Modifier
+                                    .background(n.glassFill, pillShape)
+                                    .border(1.dp, n.glassBorderSoft, pillShape)
+                            )
+                            .clickable { cur = i }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = t.title.ifBlank { "Tab ${i + 1}" }.take(14),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = fg
+                        )
+                        if (tabs.size > 1) {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Close tab",
+                                tint = fg,
                                 modifier = Modifier
-                                    .size(16.dp)
+                                    .size(15.dp)
                                     .clickable { closeTab(i) }
                             )
                         }
                     }
-                )
-            }
-            if (tabs.size < 5) {
-                IconButton(onClick = addTab) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Naya tab")
+                }
+                if (tabs.size < 5) {
+                    GlassIconButton(onClick = addTab, size = 32.dp) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "New tab",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        if (priv) {
-            Text(
-                "Private browsing: sirf DuckDuckGo, location block, band hote hi sab saaf",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = !google,
-                    onClick = { switchEngine(false) },
-                    label = { Text("DuckDuckGo") }
+            if (priv) {
+                Text(
+                    tr(
+                        "Private browsing: DuckDuckGo only • Location blocked • Auto-wiped on close",
+                        "Private browsing: sirf DuckDuckGo, location block, band hote hi sab saaf"
+                    ),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = n.accentEnd
                 )
-                FilterChip(
-                    selected = google,
-                    onClick = { switchEngine(true) },
-                    label = { Text("Google") }
-                )
+            } else {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NeonChip(
+                        selected = !google,
+                        label = "DuckDuckGo",
+                        onClick = { switchEngine(false) }
+                    )
+                    NeonChip(
+                        selected = google,
+                        label = "Google",
+                        onClick = { switchEngine(true) }
+                    )
+                }
             }
-        }
 
-        if (tab != null) {
-            if (tab.progress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { tab.progress / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            key(tab.id) {
-                AndroidView(
-                    factory = {
-                        (tab.web.parent as? ViewGroup)?.removeView(tab.web)
-                        tab.web
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                )
+            if (tab != null) {
+                if (tab.progress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { tab.progress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp),
+                        color = n.accentEnd,
+                        trackColor = Color.Transparent
+                    )
+                }
+                key(tab.id) {
+                    AndroidView(
+                        factory = {
+                            (tab.web.parent as? ViewGroup)?.removeView(tab.web)
+                            tab.web
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
             }
         }
     }
