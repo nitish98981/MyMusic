@@ -18,20 +18,24 @@ enum class ThemeMode(val label: String) {
     AMOLED("AMOLED")
 }
 
-data class Preset(val name: String, val color: Int)
+data class Preset(
+    val name: String,
+    val color: Int,
+    val secondary: Int = color
+)
 
 val Presets = listOf(
-    Preset("Purple", 0xFF6750A4.toInt()),
-    Preset("Ocean", 0xFF0B79D0.toInt()),
-    Preset("Sakura", 0xFFE75480.toInt()),
-    Preset("Forest", 0xFF2E7D32.toInt()),
-    Preset("Sunset", 0xFFFF6D00.toInt()),
-    Preset("Mint", 0xFF00BFA5.toInt()),
-    Preset("Mono", 0xFF9E9E9E.toInt())
+    Preset("Neon Pulse", 0xFF9D4EDD.toInt(), 0xFFFF2E93.toInt()),
+    Preset("Cyber Pink", 0xFFFF2E93.toInt(), 0xFFFF7A00.toInt()),
+    Preset("Electric Cyan", 0xFF00C2FF.toInt(), 0xFF7B2FF7.toInt()),
+    Preset("Emerald Glow", 0xFF00E676.toInt(), 0xFF00BFA5.toInt()),
+    Preset("Solar Flare", 0xFFFF6D00.toInt(), 0xFFFF2E63.toInt()),
+    Preset("Aurora Mint", 0xFF00E5C3.toInt(), 0xFF3D5AFE.toInt()),
+    Preset("Silver Mono", 0xFFD0D5E0.toInt(), 0xFF7E8799.toInt())
 )
 
 data class ThemeSettings(
-    val mode: ThemeMode = ThemeMode.SYSTEM,
+    val mode: ThemeMode = ThemeMode.DARK,
     val artColors: Boolean = true,
     val preset: Int = 0
 )
@@ -46,10 +50,10 @@ class ThemeManager(context: Context) {
 
     val settings: Flow<ThemeSettings> = store.data.map { p ->
         ThemeSettings(
-            mode = runCatching { ThemeMode.valueOf(p[modeKey] ?: "SYSTEM") }
-                .getOrDefault(ThemeMode.SYSTEM),
+            mode = runCatching { ThemeMode.valueOf(p[modeKey] ?: "DARK") }
+                .getOrDefault(ThemeMode.DARK),
             artColors = p[artKey] ?: true,
-            preset = (p[presetKey] ?: 0).coerceIn(0, Presets.size - 1)
+            preset = (p[presetKey] ?: 0).coerceIn(0, Presets.lastIndex)
         )
     }
 
@@ -62,6 +66,6 @@ class ThemeManager(context: Context) {
     }
 
     suspend fun setPreset(index: Int) {
-        store.edit { it[presetKey] = index }
+        store.edit { it[presetKey] = index.coerceIn(0, Presets.lastIndex) }
     }
 }
