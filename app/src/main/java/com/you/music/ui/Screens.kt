@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -78,7 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -95,16 +93,20 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import com.you.music.R
+import com.you.music.data.AudioTrackPref
+import com.you.music.data.Channel
 import com.you.music.data.Downloads
 import com.you.music.data.History
 import com.you.music.data.Likes
 import com.you.music.data.MusicRepository
 import com.you.music.data.PlaybackMode
+import com.you.music.data.PlaybackSource
 import com.you.music.data.Playlists
 import com.you.music.data.Privacy
 import com.you.music.data.SearchMode
 import com.you.music.data.Song
 import com.you.music.data.UiText
+import com.you.music.data.VideoLibrary
 import com.you.music.data.toMediaItem
 import com.you.music.data.tr
 import com.you.music.ui.theme.ThemeManager
@@ -194,6 +196,7 @@ fun MusicApp(
     // 0 = Video, 1 = Music, 2 = Profile
     var mainTab by remember { mutableIntStateOf(1) }
     var profileSection by remember { mutableStateOf<String?>(null) }
+    var openChannel by remember { mutableStateOf<Channel?>(null) }
 
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -208,7 +211,6 @@ fun MusicApp(
     var showPrivacy by remember { mutableStateOf(false) }
     var showBrowser by remember { mutableStateOf(false) }
     var browserQuery by remember { mutableStateOf("") }
-    BackHandler(enabled = showPrivacy) { showPrivacy = false }
     var crash by remember { mutableStateOf(lastCrash) }
     var tab by remember { mutableIntStateOf(0) }
 
@@ -248,16 +250,16 @@ fun MusicApp(
         else -> recent
     }
 
-    // Add to history if listened for more than 5 seconds
+    // Isolated 5-second history logger: Music stays in Music History, Video stays in VideoLibrary
     LaunchedEffect(state.mediaId) {
         if (state.mediaId.isNotEmpty()) {
             delay(5000)
             if (state.mediaId.isNotEmpty() && state.title.isNotEmpty()) {
                 val played = Song(state.title, state.artist, state.mediaId, state.artwork)
-                if (Privacy.isActive()) {
-                    Privacy.logPlay(played, videoMode)
-                } else {
-                    History.add(played)
+                when {
+                    Privacy.isActive() -> Privacy.logPlay(played, videoMode)
+                    PlaybackSource.inVideoSection -> VideoLibrary.addRecent(played)
+                    else -> History.add(played)
                 }
             }
         }
@@ -276,9 +278,11 @@ fun MusicApp(
     BackHandler(enabled = tab == 3 && openPlaylist != null && mainTab == 1) { openPlaylistId = null }
     BackHandler(enabled = searchActive && tab == 0 && mainTab == 1) { clearSearch() }
     BackHandler(enabled = mainTab == 2 && profileSection != null) { profileSection = null }
+    BackHandler(enabled = openChannel != null) { openChannel = null }
     BackHandler(enabled = showWatch) { showWatch = false }
-    BackHandler(enabled = showSettings) { showSettings = false }
     BackHandler(enabled = showPlayer) { showPlayer = false }
+    BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = showPrivacy) { showPrivacy = false }
 
     val doSearch: () -> Unit = {
         if (query.isNotBlank()) {
@@ -309,13 +313,16 @@ fun MusicApp(
     }
 
     val playList: (List<Song>, Int) -> Unit = { list, index ->
-        PlaybackMode.set(controller, false)
+        PlaybackSource.inVideoSection = false
+        AudioTrackPref.clear()
+        PlaybackMode.set(controller, false, reload = false)
         playRaw(list, index)
     }
 
     val playNext: (Song) -> Unit = { song ->
         controller?.let { c ->
             if (c.mediaItemCount == 0) {
+                PlaybackSource.inVideoSection = false
                 c.setMediaItem(song.toMediaItem())
                 c.prepare()
             } else {
@@ -327,6 +334,7 @@ fun MusicApp(
     val addToQueue: (Song) -> Unit = { song ->
         controller?.let { c ->
             if (c.mediaItemCount == 0) {
+                PlaybackSource.inVideoSection = false
                 c.setMediaItem(song.toMediaItem())
                 c.prepare()
             } else {
@@ -340,7 +348,9 @@ fun MusicApp(
     }
 
     val playVideos: (List<Song>, Int) -> Unit = { list, index ->
-        PlaybackMode.set(controller, true)
+        PlaybackSource.inVideoSection = true
+        AudioTrackPref.clear()
+        PlaybackMode.set(controller, true, reload = false)
         playRaw(list, index)
         miniVideoOff = false
         showWatch = true
@@ -402,6 +412,7 @@ fun MusicApp(
                                     }
                                 },
                                 onPrivacy = { showPrivacy = true },
+                                onOpenChannel = { ch -> openChannel = ch },
                                 onOpenPlaylist = { id ->
                                     mainTab = 1
                                     tab = 3
@@ -507,7 +518,6 @@ fun MusicApp(
                             }
                         }
 
-                        // Neon Glass Search Pill (double-tap search icon opens Browser)
                         NeonSearchBar(
                             value = query,
                             onValueChange = { query = it },
@@ -551,7 +561,6 @@ fun MusicApp(
                             }
                         }
 
-                        // Neon Glass Library Filter Pills
                         Row(
                             Modifier
                                 .horizontalScroll(rememberScrollState())
@@ -752,7 +761,13 @@ fun MusicApp(
                             controller = controller,
                             onOpen = { showWatch = true },
                             onClose = {
-                                controller?.pause()
+                                controller?.let { c ->
+                                    c.stop()
+                                    c.clearMediaItems()
+                                }
+                                AudioTrackPref.clear()
+                                PlaybackMode.set(controller, false, reload = false)
+                                PlaybackSource.inVideoSection = false
                                 miniVideoOff = true
                             }
                         )
@@ -767,14 +782,34 @@ fun MusicApp(
                     }
                 }
 
-                // Floating Neon Glass Bottom Navigation Bar
                 NeonBottomBar(
                     selectedTab = mainTab,
                     onSelect = { mainTab = it }
                 )
             }
 
-            // Full-screen Overlay Screens
+            // Channel Page Overlay (sits beneath WatchScreen so Back returns cleanly to the Channel)
+            val ch = openChannel
+            if (ch != null) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.neon.surfaceDeep)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    ChannelScreen(
+                        channel = ch,
+                        downloadedVideos = videoDl,
+                        pending = pendingDl,
+                        onBack = { openChannel = null },
+                        onPlay = { list, index -> playVideos(list, index) },
+                        onDownload = { qualityTarget = it }
+                    )
+                }
+            }
+
+            // WatchScreen & NowPlayingScreen handle their own insets when not fullscreen
+            // so landscape fullscreen video renders true 100% edge-to-edge!
             AnimatedVisibility(
                 visible = showWatch,
                 enter = slideInVertically { it },
@@ -784,8 +819,6 @@ fun MusicApp(
                     Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.neon.surfaceDeep)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
                         .pointerInput(Unit) { detectTapGestures { } }
                 ) {
                     WatchScreen(
@@ -794,7 +827,11 @@ fun MusicApp(
                         downloadedVideos = videoDl,
                         pending = pendingDl,
                         onClose = { showWatch = false },
-                        onDownload = { qualityTarget = it }
+                        onDownload = { qualityTarget = it },
+                        onOpenChannel = { targetChannel ->
+                            showWatch = false
+                            openChannel = targetChannel
+                        }
                     )
                 }
             }
@@ -808,8 +845,6 @@ fun MusicApp(
                     Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.neon.surfaceDeep)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
                         .pointerInput(Unit) { detectTapGestures { } }
                 ) {
                     NowPlayingScreen(state, controller, onClose = { showPlayer = false })
@@ -1063,7 +1098,6 @@ private fun NeonNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val n = MaterialTheme.neon
     val onAccent = neonOnAccent()
     val scale by animateFloatAsState(
         targetValue = if (selected) 1f else 0.94f,
