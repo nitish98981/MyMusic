@@ -62,7 +62,7 @@ tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
     else -> null
 }
 
-/** Restores video mode when returning from background/screen-lock if it was active */
+/** Restores video mode on return ONLY if active media is still loaded (never revives closed video) */
 @Composable
 fun RestoreVideoOnReturn(controller: MediaController?) {
     val ctx = LocalContext.current
@@ -71,11 +71,14 @@ fun RestoreVideoOnReturn(controller: MediaController?) {
         var wasVideo = false
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_PAUSE -> wasVideo = PlaybackMode.video.value
+                Lifecycle.Event.ON_PAUSE -> {
+                    wasVideo = PlaybackMode.video.value && (controller?.mediaItemCount ?: 0) > 0
+                }
                 Lifecycle.Event.ON_START -> {
-                    if (wasVideo && !PlaybackMode.video.value) {
+                    if (wasVideo && !PlaybackMode.video.value && (controller?.mediaItemCount ?: 0) > 0) {
                         PlaybackMode.set(controller, true)
                     }
+                    wasVideo = false
                 }
                 else -> {}
             }
@@ -93,7 +96,6 @@ fun VideoSurface(controller: MediaController?, modifier: Modifier = Modifier) {
     var gen by remember { mutableIntStateOf(0) }
     val tvRef = remember { arrayOfNulls<TextureView>(1) }
 
-    // Recreate TextureView on resume to prevent black frames
     DisposableEffect(ctx) {
         val owner = ctx.findLifecycleOwner()
         var ready = false
