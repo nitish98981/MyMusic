@@ -42,40 +42,54 @@ data class HomeConfig(
 
 object HomeRepository {
 
-    // ---- Yahan queries apni pasand se badal sakte ho ----
     private val hindi = HomeConfig(
         recommendedDefault = "romantic hindi songs",
         fresh = "new hindi songs 2026",
         popular = "trending hindi songs today",
-        hits = "top hindi songs",
+        hits = "top bollywood hit songs",
         rows = listOf(
+            // Slot 1: Bollywood & Eras
             listOf(
-                Category("Hindi Songs", "hindi songs"),
-                Category("90s", "90s hindi songs"),
-                Category("80s", "80s hindi songs"),
-                Category("2000s", "2000s hindi songs"),
-                Category("Retro", "old hindi classic songs")
+                Category("Bollywood Hits", "bollywood hit songs"),
+                Category("90s Hindi", "90s hindi songs"),
+                Category("2000s Hindi", "2000s hindi songs"),
+                Category("80s Classics", "80s hindi songs"),
+                Category("Retro Gold", "old hindi classic songs")
             ),
+            // Slot 2: Moods & Vibes (Sad, Party, Happy, Romantic, Lo-fi)
             listOf(
-                Category("Hindi Playlist", "hindi playlist best songs"),
-                Category("Hindi Love Playlist", "hindi love songs"),
-                Category("Party Playlist", "bollywood party songs"),
-                Category("Sad Playlist", "hindi sad songs")
+                Category("Sad Songs", "hindi sad emotional songs"),
+                Category("Party Anthems", "bollywood party dance songs"),
+                Category("Happy & Feel Good", "happy upbeat hindi songs"),
+                Category("Romantic Love", "hindi romantic love songs"),
+                Category("Lo-fi Chill", "hindi lofi chill songs")
             ),
+            // Slot 3: Bhojpuri, Punjabi, Hollywood & Regional
             listOf(
-                Category("Punjabi Hits", "punjabi hit songs"),
-                Category("Lo-fi Hindi", "hindi lofi songs"),
-                Category("Devotional", "bhakti songs")
+                Category("Bhojpuri Hits", "superhit bhojpuri songs"),
+                Category("Punjabi Beats", "punjabi hit songs"),
+                Category("Hollywood Hits", "top hollywood english songs"),
+                Category("Haryanvi Hits", "haryanvi hit songs"),
+                Category("Devotional", "hindi bhakti songs")
+            ),
+            // Slot 4: Activity & Curated Mixes
+            listOf(
+                Category("Workout Boost", "hindi gym workout songs"),
+                Category("Night Drive", "hindi long drive songs"),
+                Category("Unplugged", "hindi unplugged acoustic songs"),
+                Category("Hindi Best Mix", "best hindi playlist songs")
             )
         ),
         artists = listOf(
-            ArtistEntry("KR\$NA", "KRSNA"),
-            ArtistEntry("Yo Yo Honey Singh", "Yo Yo Honey Singh"),
             ArtistEntry("Arijit Singh", "Arijit Singh"),
-            ArtistEntry("Badshah", "Badshah"),
+            ArtistEntry("Yo Yo Honey Singh", "Yo Yo Honey Singh"),
+            ArtistEntry("KR\$NA", "KRSNA"),
             ArtistEntry("Diljit Dosanjh", "Diljit Dosanjh"),
-            ArtistEntry("Atif Aslam", "Atif Aslam"),
             ArtistEntry("Shreya Ghoshal", "Shreya Ghoshal"),
+            ArtistEntry("Badshah", "Badshah"),
+            ArtistEntry("Atif Aslam", "Atif Aslam"),
+            ArtistEntry("Pawan Singh", "Pawan Singh"),
+            ArtistEntry("Khesari Lal Yadav", "Khesari Lal Yadav"),
             ArtistEntry("Neha Kakkar", "Neha Kakkar")
         )
     )
@@ -84,29 +98,36 @@ object HomeRepository {
         recommendedDefault = "english pop songs",
         fresh = "new english songs 2026",
         popular = "trending english songs today",
-        hits = "top english songs",
+        hits = "top hollywood billboard hits",
         rows = listOf(
+            // Slot 1: Hollywood & Top Genres
             listOf(
-                Category("English Pop", "english pop songs"),
+                Category("Hollywood Hits", "hollywood top hit songs"),
+                Category("English Pop", "english pop hits"),
                 Category("Hip Hop", "english hip hop hits"),
-                Category("Rock", "rock hits"),
-                Category("R&B", "rnb songs")
+                Category("Rock Classics", "rock hit songs"),
+                Category("R&B Vibes", "rnb hit songs")
             ),
+            // Slot 2: Moods & Vibes
             listOf(
-                Category("90s", "90s english hits"),
-                Category("2000s", "2000s english hits"),
-                Category("Retro", "classic english hits 80s")
+                Category("Happy & Feel Good", "happy feel good english songs"),
+                Category("Sad Songs", "sad emotional english songs"),
+                Category("Party Anthems", "english party dance hits"),
+                Category("Chill & Lo-fi", "chill lofi beats songs"),
+                Category("Workout Energy", "english workout gym songs")
             ),
+            // Slot 3: Bollywood, Bhojpuri, Punjabi & Decades
             listOf(
-                Category("Chill Playlist", "chill english songs"),
-                Category("Workout Playlist", "english workout songs"),
-                Category("Party Playlist", "english party songs"),
-                Category("Lo-fi", "lofi songs")
+                Category("Bollywood Hits", "bollywood hit songs"),
+                Category("Punjabi Beats", "punjabi hit songs"),
+                Category("Bhojpuri Hits", "superhit bhojpuri songs"),
+                Category("90s Hits", "90s english hits"),
+                Category("2000s Hits", "2000s english hits")
             )
         ),
         artists = listOf(
-            ArtistEntry("Taylor Swift", "Taylor Swift"),
             ArtistEntry("The Weeknd", "The Weeknd"),
+            ArtistEntry("Taylor Swift", "Taylor Swift"),
             ArtistEntry("Ed Sheeran", "Ed Sheeran"),
             ArtistEntry("Billie Eilish", "Billie Eilish"),
             ArtistEntry("Dua Lipa", "Dua Lipa"),
@@ -124,7 +145,6 @@ object HomeRepository {
     private val collections = ConcurrentHashMap<String, List<Song>>()
     private val images = ConcurrentHashMap<String, String>()
 
-    // Ek saath 3 se zyada search nahi, taaki YouTube block na kare
     private val gate = Semaphore(3)
 
     fun cachedData(lang: Lang): HomeData? = cache[lang]
@@ -141,19 +161,18 @@ object HomeRepository {
         }
 
         val cfg = config(lang)
-                val a = async {
+        val a = async {
             val rec = try {
                 Recommender.forYou(null, music = true, count = 10)
-            } catch (e: Throwable) {
+            } catch (_: Throwable) {
                 emptyList()
             }
             if (rec.size >= 5) rec else safeSearch(recommendedQuery(cfg))
-                }
+        }
         val b = async { safeSearch(cfg.fresh) }
         val c = async { safeSearch(cfg.popular) }
         val d = async { safeSearch(cfg.hits) }
 
-        // Ek gaana kisi do rows me repeat na ho
         val recommended = a.await().take(10)
         val seen = recommended.map { it.url }.toMutableSet()
         val fresh = b.await().filter { seen.add(it.url) }.take(10)
@@ -168,7 +187,6 @@ object HomeRepository {
         data
     }
 
-    /** Ek category ke gaane (card dikhte hi ya tap karte hi load hote hain) */
     suspend fun collection(query: String): List<Song> {
         collections[query]?.let { return it }
         return gate.withPermit {
@@ -179,7 +197,6 @@ object HomeRepository {
         }
     }
 
-    /** Artist ki photo. Na mile to uske pehle gaane ka cover */
     suspend fun artistImage(entry: ArtistEntry): String? {
         images[entry.name]?.let { return it }
 
@@ -199,7 +216,7 @@ object HomeRepository {
                         ?.thumbnails
                         ?.maxByOrNull { it.height }
                         ?.url
-                } catch (e: Throwable) {
+                } catch (_: Throwable) {
                     null
                 }
             }
@@ -213,11 +230,10 @@ object HomeRepository {
     private suspend fun safeSearch(query: String): List<Song> =
         try {
             MusicRepository.search(query)
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             emptyList()
         }
 
-    /** Sabse zyada liked artist ke gaane, warna us bhasha ka default */
     private fun recommendedQuery(cfg: HomeConfig): String {
         val artist = Likes.liked.value
             .map { it.artist.split(",", "&").first().trim() }
