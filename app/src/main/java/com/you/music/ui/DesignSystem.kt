@@ -423,7 +423,7 @@ fun EqualizerBars(
     }
 }
 
-/** Logo-matched "MyMusic" wordmark ("My" crisp foreground + "Music" neon gradient) */
+/** Signature "LuxePlay" wordmark ("Luxe" crisp foreground + "Play" accent gradient) */
 @Composable
 fun NeonBrandTitle(
     modifier: Modifier = Modifier,
@@ -437,7 +437,7 @@ fun NeonBrandTitle(
                 fontWeight = FontWeight.ExtraBold
             )
         ) {
-            append("My")
+            append("Luxe")
         }
         withStyle(
             SpanStyle(
@@ -445,7 +445,7 @@ fun NeonBrandTitle(
                 fontWeight = FontWeight.ExtraBold
             )
         ) {
-            append("Music")
+            append("Play")
         }
     }
     Text(
