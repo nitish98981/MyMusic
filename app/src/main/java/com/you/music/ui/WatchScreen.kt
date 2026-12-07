@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -23,17 +24,22 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -71,6 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +94,9 @@ import com.you.music.data.MusicRepository
 import com.you.music.data.Pending
 import com.you.music.data.PlaybackMode
 import com.you.music.data.Song
+import com.you.music.data.SubtitleCue
+import com.you.music.data.SubtitleTrack
+import com.you.music.data.SubtitlesRepository
 import com.you.music.data.UiText
 import com.you.music.data.VideoLibrary
 import com.you.music.data.VideoQuality
@@ -129,9 +139,14 @@ fun WatchScreen(
 
     var channel by remember { mutableStateOf<Channel?>(null) }
     var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
+    var subtitleTracks by remember { mutableStateOf<List<SubtitleTrack>>(emptyList()) }
+    var selectedSub by remember { mutableStateOf<SubtitleTrack?>(null) }
+    var subtitleCues by remember { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+
     var fullscreen by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
     var showAudioDialog by remember { mutableStateOf(false) }
+    var showSubDialog by remember { mutableStateOf(false) }
     var qualityLabelText by remember {
         val q = VideoQuality.get(ctx)
         mutableStateOf(if (q == 0) "Auto" else "${q}p")
@@ -143,20 +158,39 @@ fun WatchScreen(
     LaunchedEffect(state.mediaId) {
         channel = null
         audioTracks = emptyList()
+        subtitleTracks = emptyList()
+        selectedSub = null
+        subtitleCues = emptyList()
         if (state.mediaId.isNotEmpty()) {
             channel = MusicRepository.channelOf(state.mediaId)
             audioTracks = MusicRepository.audioTracks(state.mediaId)
+            subtitleTracks = SubtitlesRepository.tracks(state.mediaId)
         }
+    }
+
+    LaunchedEffect(selectedSub) {
+        val track = selectedSub
+        subtitleCues = if (track != null) SubtitlesRepository.loadCues(track) else emptyList()
+    }
+
+    val activeCaption = remember(subtitleCues, state.position) {
+        SubtitlesRepository.cueAt(subtitleCues, state.position)
     }
 
     BackHandler(enabled = fullscreen) { fullscreen = false }
 
+    val hostAct = remember(ctx) { ctx.findHostActivity() }
     DisposableEffect(fullscreen) {
+        val act = hostAct
+        val window = act?.window
         if (!fullscreen) {
+            if (act != null && window != null) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
             return@DisposableEffect onDispose { }
         }
-        val act = ctx.findHostActivity()
-        val window = act?.window
         if (act != null && window != null) {
             val ctrl = WindowCompat.getInsetsController(window, window.decorView)
             act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -187,10 +221,14 @@ fun WatchScreen(
             audioBadge = if (audioTracks.isNotEmpty()) {
                 activeAudioLabel?.take(10) ?: tr("Audio", "Audio")
             } else null,
+            hasSubtitles = subtitleTracks.isNotEmpty(),
+            subtitlesActive = selectedSub != null,
+            activeCaption = activeCaption,
             onBack = { fullscreen = false },
             onFullscreen = { fullscreen = false },
             onSettings = { showQuality = true },
             onAudioClick = { showAudioDialog = true },
+            onSubtitleClick = { showSubDialog = true },
             modifier = Modifier.fillMaxSize()
         )
     } else {
@@ -209,10 +247,14 @@ fun WatchScreen(
                     audioBadge = if (audioTracks.isNotEmpty()) {
                         activeAudioLabel?.take(10) ?: tr("Audio", "Audio")
                     } else null,
+                    hasSubtitles = subtitleTracks.isNotEmpty(),
+                    subtitlesActive = selectedSub != null,
+                    activeCaption = activeCaption,
                     onBack = onClose,
                     onFullscreen = { fullscreen = true },
                     onSettings = { showQuality = true },
                     onAudioClick = { showAudioDialog = true },
+                    onSubtitleClick = { showSubDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
@@ -251,6 +293,15 @@ fun WatchScreen(
                             enabled = state.mediaId.isNotEmpty(),
                             onClick = { VideoLibrary.toggleLike(song) }
                         )
+                        if (subtitleTracks.isNotEmpty()) {
+                            WatchActionPill(
+                                icon = if (selectedSub != null) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                                label = selectedSub?.label?.take(14) ?: tr("Subtitles", "Subtitles"),
+                                accented = selectedSub != null,
+                                enabled = state.mediaId.isNotEmpty(),
+                                onClick = { showSubDialog = true }
+                            )
+                        }
                         if (audioTracks.isNotEmpty()) {
                             WatchActionPill(
                                 icon = Icons.Rounded.Language,
@@ -392,6 +443,18 @@ fun WatchScreen(
         }
     }
 
+    if (showSubDialog) {
+        SubtitleDialog(
+            tracks = subtitleTracks,
+            selected = selectedSub,
+            onPick = { track ->
+                selectedSub = track
+                showSubDialog = false
+            },
+            onDismiss = { showSubDialog = false }
+        )
+    }
+
     if (showAudioDialog && state.mediaId.isNotEmpty()) {
         AudioTrackDialog(
             tracks = audioTracks,
@@ -412,6 +475,77 @@ fun WatchScreen(
             onDismiss = { showQuality = false }
         )
     }
+}
+
+@Composable
+private fun SubtitleDialog(
+    tracks: List<SubtitleTrack>,
+    selected: SubtitleTrack?,
+    onPick: (SubtitleTrack?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val n = MaterialTheme.neon
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.ClosedCaption, contentDescription = null, tint = n.accentEnd)
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Subtitles / CC", "Subtitles / CC"))
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+            ) {
+                item {
+                    val isOff = selected == null
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(null) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr("Off", "Band"),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isOff) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isOff) n.accentEnd else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isOff) Text("✓", color = n.accentEnd, fontWeight = FontWeight.Bold)
+                    }
+                }
+                items(tracks) { track ->
+                    val chosen = selected?.id == track.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(track) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = track.label,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                            color = if (chosen) n.accentEnd else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (chosen) Text("✓", color = n.accentEnd, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr("Close", "Close")) }
+        }
+    )
 }
 
 @Composable
@@ -464,10 +598,14 @@ private fun PlayerBox(
     fullscreen: Boolean,
     qualityText: String,
     audioBadge: String?,
+    hasSubtitles: Boolean,
+    subtitlesActive: Boolean,
+    activeCaption: String?,
     onBack: () -> Unit,
     onFullscreen: () -> Unit,
     onSettings: () -> Unit,
     onAudioClick: () -> Unit,
+    onSubtitleClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val n = MaterialTheme.neon
@@ -526,6 +664,31 @@ private fun PlayerBox(
                 }
         )
 
+        // Live Subtitle Overlay Pill (automatically lifts above scrub bar when controls are visible)
+        if (!activeCaption.isNullOrBlank()) {
+            val captionBottom by animateDpAsState(
+                targetValue = if (controls) 56.dp else 14.dp,
+                label = "captionPad"
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 18.dp, end = 18.dp, bottom = captionBottom)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.76f))
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = activeCaption,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    fontSize = if (fullscreen) 16.sp else 13.sp,
+                    lineHeight = if (fullscreen) 22.sp else 18.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
         AnimatedVisibility(
             visible = seekFlash == -1,
             enter = fadeIn(),
@@ -573,7 +736,7 @@ private fun PlayerBox(
                         )
                     )
             ) {
-                // Top Overlay: Back + Title + Multi-Language Audio Pill (if available) + Quality Pill
+                // Top Overlay: Back + Title + CC + Audio + Quality
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -599,6 +762,35 @@ private fun PlayerBox(
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
+                    }
+                    if (hasSubtitles) {
+                        Row(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (subtitlesActive) n.accentStart.copy(alpha = 0.85f)
+                                    else Color.Black.copy(alpha = 0.55f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (subtitlesActive) n.accentEnd else Color.White.copy(alpha = 0.25f),
+                                    RoundedCornerShape(50)
+                                )
+                                .clickable {
+                                    tick++
+                                    onSubtitleClick()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (subtitlesActive) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                                contentDescription = "Subtitles",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                     if (audioBadge != null) {
                         Row(
