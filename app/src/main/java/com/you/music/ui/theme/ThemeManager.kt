@@ -25,6 +25,7 @@ data class Preset(
 )
 
 val Presets = listOf(
+    Preset("Royal Gold", 0xFFE6BA60.toInt(), 0xFFB8862D.toInt()),
     Preset("Neon Pulse", 0xFF9D4EDD.toInt(), 0xFFFF2E93.toInt()),
     Preset("Cyber Pink", 0xFFFF2E93.toInt(), 0xFFFF7A00.toInt()),
     Preset("Electric Cyan", 0xFF00C2FF.toInt(), 0xFF7B2FF7.toInt()),
