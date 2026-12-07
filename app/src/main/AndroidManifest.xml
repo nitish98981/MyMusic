@@ -11,10 +11,10 @@
         android:name=".MusicApp"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="MyMusic"
+        android:label="LuxePlay"
         android:theme="@style/Theme.MyMusic">
 
-                <activity
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
@@ -26,13 +26,12 @@
             </intent-filter>
         </activity>
 
-
-        <!-- YouTube ke Share menu me "Play in MyMusic" -->
+        <!-- Share from YouTube: "Play in LuxePlay" -->
         <activity-alias
             android:name=".ShareToMyMusic"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="Play in MyMusic"
+            android:label="Play in LuxePlay"
             android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
