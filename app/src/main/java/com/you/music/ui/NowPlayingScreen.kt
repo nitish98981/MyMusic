@@ -386,19 +386,30 @@ fun NowPlayingScreen(
         if (!videoMode) fullscreen = false
     }
 
+    // Properly restore Portrait & system bars unconditionally whenever leaving fullscreen
     val activity = remember(ctx) { ctx.findActivity() }
     DisposableEffect(fullscreen) {
-        if (fullscreen && activity != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            val insets = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        val act = activity
+        val window = act?.window
+        if (!fullscreen) {
+            if (act != null && window != null) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+            return@DisposableEffect onDispose { }
+        }
+        if (act != null && window != null) {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            val insets = WindowCompat.getInsetsController(window, window.decorView)
             insets.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insets.hide(WindowInsetsCompat.Type.systemBars())
         }
         onDispose {
-            if (fullscreen && activity != null) {
-                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            if (act != null && window != null) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                WindowCompat.getInsetsController(window, window.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
         }
@@ -552,78 +563,87 @@ fun NowPlayingScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
 
-                            1 -> Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(16f / 10f)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .border(
-                                        1.dp,
-                                        Brush.linearGradient(listOf(n.accentStart.copy(0.55f), n.accentEnd.copy(0.45f))),
-                                        RoundedCornerShape(22.dp)
-                                    )
+                            1 -> BoxWithConstraints(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
                             ) {
-                                VideoArea(
-                                    controller = controller,
-                                    modifier = Modifier.fillMaxSize(),
-                                    rounded = false
-                                )
-                                Row(
+                                val boxW = minOf(maxWidth, maxHeight * (16f / 10f)).coerceAtLeast(120.dp)
+                                val boxH = (boxW * (10f / 16f)).coerceAtMost(maxHeight)
+                                Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .width(boxW)
+                                        .height(boxH)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .border(
+                                            1.dp,
+                                            Brush.linearGradient(
+                                                listOf(n.accentStart.copy(0.55f), n.accentEnd.copy(0.45f))
+                                            ),
+                                            RoundedCornerShape(22.dp)
+                                        )
                                 ) {
-                                    if (audioTracks.isNotEmpty()) {
+                                    VideoArea(
+                                        controller = controller,
+                                        modifier = Modifier.fillMaxSize(),
+                                        rounded = false
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (audioTracks.isNotEmpty()) {
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(Color.Black.copy(alpha = 0.62f))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                                                    .clickable { showAudioDialog = true }
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                            ) {
+                                                Text(
+                                                    text = audioTracks.firstOrNull { it.id == activeAudioId }
+                                                        ?.label?.take(10)
+                                                        ?: tr("Audio", "Audio"),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
                                         Box(
                                             Modifier
                                                 .clip(RoundedCornerShape(50))
                                                 .background(Color.Black.copy(alpha = 0.62f))
                                                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
-                                                .clickable { showAudioDialog = true }
+                                                .clickable { showQuality = true }
                                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                                         ) {
                                             Text(
-                                                text = audioTracks.firstOrNull { it.id == activeAudioId }
-                                                    ?.label?.take(10)
-                                                    ?: tr("Audio", "Audio"),
+                                                text = qualityLabel(quality),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White
                                             )
                                         }
-                                    }
-                                    Box(
-                                        Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(Color.Black.copy(alpha = 0.62f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
-                                            .clickable { showQuality = true }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Text(
-                                            text = qualityLabel(quality),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                    Box(
-                                        Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.62f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                            .clickable { fullscreen = true },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Fullscreen,
-                                            contentDescription = "Fullscreen",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        Box(
+                                            Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.62f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                                                .clickable { fullscreen = true },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Fullscreen,
+                                                contentDescription = "Fullscreen",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1047,10 +1067,6 @@ private fun ModeTogglePill(
     }
 }
 
-/**
- * Uses BoxWithConstraints to always fit a perfect rounded square inside BOTH width and height,
- * eliminating any corner clipping or size-snap glitch when toggling Lyrics <-> Art.
- */
 @Composable
 private fun SwipeableNeonArtwork(
     artworkUrl: String?,
