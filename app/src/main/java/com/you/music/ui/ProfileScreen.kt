@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.you.music.data.Accounts
+import com.you.music.data.Channel
 import com.you.music.data.Follows
 import com.you.music.data.Privacy
 import com.you.music.data.Song
@@ -140,7 +141,8 @@ fun ProfileScreen(
     onSeeAll: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onSettings: () -> Unit,
-    onPrivacy: () -> Unit = {}
+    onPrivacy: () -> Unit = {},
+    onOpenChannel: (Channel) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val n = MaterialTheme.neon
@@ -163,7 +165,6 @@ fun ProfileScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        // Header Row
         Row(
             Modifier
                 .fillMaxWidth()
@@ -188,7 +189,6 @@ fun ProfileScreen(
             }
         }
 
-        // Glowing Profile Hero Card + Stats Strip
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -256,7 +256,6 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // 4-Stat Quick Metrics Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -282,7 +281,7 @@ fun ProfileScreen(
                 StatChip(
                     count = follows.size,
                     label = tr("Follow", "Follow"),
-                    onClick = {},
+                    onClick = { follows.firstOrNull()?.let(onOpenChannel) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -290,7 +289,6 @@ fun ProfileScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // Privacy Vault Card
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -346,7 +344,6 @@ fun ProfileScreen(
             )
         }
 
-        // Recently Played Row (previously missing!)
         ProfileSongRow(
             title = tr("Recently Played", "Recent"),
             kind = "recent",
@@ -374,18 +371,22 @@ fun ProfileScreen(
             onSeeAll = onSeeAll
         )
 
-        // Following Channels
+        // Clickable Following Channels
         ProfileSectionTitle(tr("Following", "Follow"))
         if (follows.isEmpty()) {
             EmptyGlassNote(tr("Not following any channels yet", "Abhi kisi channel ko follow nahi kiya"))
         } else {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(follows) { ch ->
                     Column(
-                        Modifier.width(76.dp),
+                        Modifier
+                            .width(80.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onOpenChannel(ch) }
+                            .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
@@ -417,6 +418,7 @@ fun ProfileScreen(
                             ch.name,
                             modifier = Modifier.padding(top = 6.dp),
                             style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -426,7 +428,6 @@ fun ProfileScreen(
             }
         }
 
-        // Playlists Row
         ProfileSectionTitle(tr("Playlists", "Playlist"))
         if (playlists.isEmpty()) {
             EmptyGlassNote(tr("No playlists yet", "Abhi koi playlist nahi"))
