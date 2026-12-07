@@ -29,18 +29,20 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -75,8 +78,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,6 +98,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -112,6 +114,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
+import com.you.music.data.AudioTrackOption
+import com.you.music.data.AudioTrackPref
 import com.you.music.data.Downloads
 import com.you.music.data.Likes
 import com.you.music.data.MusicRepository
@@ -136,6 +140,9 @@ private fun String.bigArt(): String =
 
 private fun qualityLabel(q: Int): String = if (q == 0) "Auto" else "${q}p"
 
+internal fun formatQualityOption(height: Int): String =
+    if (height >= 720) "${height}p HD" else "${height}p"
+
 private fun Context.findActivity(): Activity? {
     var c: Context = this
     while (c is ContextWrapper) {
@@ -143,6 +150,174 @@ private fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+/** Sleek YouTube-style thin glowing scrub bar (shared by NowPlaying fullscreen & WatchScreen) */
+@Composable
+internal fun NeonVideoScrubBar(
+    progress: Float,
+    onSeek: (Float) -> Unit,
+    onScrubChange: ((Float?) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val n = MaterialTheme.neon
+    val latestSeek by rememberUpdatedState(onSeek)
+    val latestScrub by rememberUpdatedState(onScrubChange)
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = (drag ?: progress).coerceIn(0f, 1f)
+    val dragging = drag != null
+
+    val trackH by animateFloatAsState(if (dragging) 6f else 4f, label = "scrubH")
+    val thumbR by animateFloatAsState(if (dragging) 8.5f else 6f, label = "scrubR")
+
+    Canvas(
+        modifier = modifier
+            .height(28.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { off ->
+                    val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    latestSeek(f)
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { off ->
+                        val f = (off.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        drag = f
+                        latestScrub?.invoke(f)
+                    },
+                    onDragEnd = {
+                        drag?.let(latestSeek)
+                        drag = null
+                        latestScrub?.invoke(null)
+                    },
+                    onDragCancel = {
+                        drag = null
+                        latestScrub?.invoke(null)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        val f = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        drag = f
+                        latestScrub?.invoke(f)
+                    }
+                )
+            }
+    ) {
+        val midY = size.height / 2f
+        val endX = size.width * shown
+        val strokePx = trackH.dp.toPx()
+
+        drawLine(
+            color = Color.White.copy(alpha = 0.28f),
+            start = Offset(0f, midY),
+            end = Offset(size.width, midY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round
+        )
+
+        val brush = Brush.horizontalGradient(
+            colors = listOf(n.accentStart, n.accentEnd),
+            startX = 0f,
+            endX = size.width.coerceAtLeast(1f)
+        )
+        if (endX > 0f) {
+            drawLine(
+                brush = brush,
+                start = Offset(0f, midY),
+                end = Offset(endX, midY),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round
+            )
+        }
+
+        drawCircle(
+            color = n.accentEnd.copy(alpha = 0.35f),
+            radius = (thumbR + 4f).dp.toPx(),
+            center = Offset(endX, midY)
+        )
+        drawCircle(
+            brush = brush,
+            radius = thumbR.dp.toPx(),
+            center = Offset(endX, midY)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = (thumbR * 0.42f).dp.toPx(),
+            center = Offset(endX, midY)
+        )
+    }
+}
+
+/** Shared Multi-Language Audio Track Picker Dialog */
+@Composable
+internal fun AudioTrackDialog(
+    tracks: List<AudioTrackOption>,
+    selectedId: String?,
+    onPick: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val n = MaterialTheme.neon
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Language, contentDescription = null, tint = n.accentEnd)
+                Spacer(Modifier.width(8.dp))
+                Text(tr("Audio language", "Audio language"))
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+            ) {
+                item {
+                    val isAuto = selectedId == null
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(null) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tr("Default / Original", "Default / Original"),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isAuto) n.accentEnd else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isAuto) Text("✓", color = n.accentEnd, fontWeight = FontWeight.Bold)
+                    }
+                }
+                itemsIndexed(tracks) { _, track ->
+                    val chosen = selectedId == track.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(track.id) }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = track.label,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                            color = if (chosen) n.accentEnd else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (chosen) Text("✓", color = n.accentEnd, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr("Close", "Band karo")) }
+        }
+    )
 }
 
 @Composable
@@ -158,13 +333,25 @@ fun NowPlayingScreen(
     var fullscreen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
+    var showAudioDialog by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var quality by remember { mutableIntStateOf(VideoQuality.get(ctx)) }
+    var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
 
-    // Swipe-down-to-dismiss state on header
+    val selectedTrackPair by AudioTrackPref.selected.collectAsState()
+    val activeAudioId = selectedTrackPair?.takeIf { it.first == state.mediaId }?.second
+
+    LaunchedEffect(state.mediaId) {
+        audioTracks = if (state.mediaId.isNotEmpty()) {
+            MusicRepository.audioTracks(state.mediaId)
+        } else {
+            emptyList()
+        }
+    }
+
     var dismissDragY by remember { mutableFloatStateOf(0f) }
     var dismissing by remember { mutableStateOf(false) }
     val dismissOffset by animateFloatAsState(
@@ -195,12 +382,10 @@ fun NowPlayingScreen(
     val sleepMinutesLeft =
         if (sleepEndAt == 0L) 0L else ((sleepEndAt - nowMs) / 60_000L + 1).coerceAtLeast(1L)
 
-    // Exit fullscreen automatically if video mode turns off
     LaunchedEffect(videoMode) {
         if (!videoMode) fullscreen = false
     }
 
-    // Fullscreen landscape + hide system bars
     val activity = remember(ctx) { ctx.findActivity() }
     DisposableEffect(fullscreen) {
         if (fullscreen && activity != null) {
@@ -219,7 +404,6 @@ fun NowPlayingScreen(
         }
     }
 
-    // Fallback: HD fails -> Auto -> Song mode
     LaunchedEffect(state.error) {
         if (state.error != null && videoMode) {
             if (VideoQuality.get(ctx) > 0) {
@@ -267,11 +451,12 @@ fun NowPlayingScreen(
             Column(
                 Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .graphicsLayer { translationY = dismissOffset }
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Swipe-down pill handle + Top Bar
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -320,7 +505,6 @@ fun NowPlayingScreen(
 
                         Spacer(Modifier.weight(1f))
 
-                        // Sleek Neon Glass Song / Video Mode Switcher
                         ModeTogglePill(
                             videoMode = videoMode,
                             onSelect = { isVid -> PlaybackMode.set(controller, isVid) }
@@ -345,7 +529,6 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Center Showcase Area (Artwork / Video / Lyrics)
                 val visualMode = when {
                     showLyrics -> 2
                     videoMode -> 1
@@ -359,7 +542,7 @@ fun NowPlayingScreen(
                 ) {
                     AnimatedContent(
                         targetState = visualMode,
-                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(220)) },
+                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(200)) },
                         label = "playerShowcase"
                     ) { modeIdx ->
                         when (modeIdx) {
@@ -385,7 +568,6 @@ fun NowPlayingScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     rounded = false
                                 )
-                                // Floating Quality + Fullscreen controls on Video frame
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -393,6 +575,25 @@ fun NowPlayingScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (audioTracks.isNotEmpty()) {
+                                        Box(
+                                            Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color.Black.copy(alpha = 0.62f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                                                .clickable { showAudioDialog = true }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = audioTracks.firstOrNull { it.id == activeAudioId }
+                                                    ?.label?.take(10)
+                                                    ?: tr("Audio", "Audio"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
                                     Box(
                                         Modifier
                                             .clip(RoundedCornerShape(50))
@@ -440,7 +641,6 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                // Title + Artist + Animated Like Button
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -505,7 +705,6 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Glowing Neon WavySeekbar + Timestamps
                 WavySeekbar(
                     progress = progress,
                     isPlaying = state.isPlaying,
@@ -543,7 +742,6 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // Primary Transport Controls
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -570,7 +768,6 @@ fun NowPlayingScreen(
                         )
                     }
 
-                    // Glowing Neon Hero Play / Pause Button
                     HeroPlayPauseButton(
                         isPlaying = state.isPlaying,
                         buffering = state.buffering,
@@ -613,7 +810,6 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Bottom Frosted Glass Quick-Action Dock
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -667,6 +863,16 @@ fun NowPlayingScreen(
                             onClick = { menuOpen = true }
                         )
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (audioTracks.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null) },
+                                    text = { Text(tr("Audio language", "Audio language")) },
+                                    onClick = {
+                                        menuOpen = false
+                                        showAudioDialog = true
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 leadingIcon = { Icon(Icons.Rounded.Fullscreen, contentDescription = null) },
                                 text = { Text(tr("Full screen video", "Full screen video")) },
@@ -720,6 +926,18 @@ fun NowPlayingScreen(
                 }
             }
         }
+    }
+
+    if (showAudioDialog && mediaId != null) {
+        AudioTrackDialog(
+            tracks = audioTracks,
+            selectedId = activeAudioId,
+            onPick = { trackId ->
+                AudioTrackPref.set(controller, mediaId, trackId)
+                showAudioDialog = false
+            },
+            onDismiss = { showAudioDialog = false }
+        )
     }
 
     if (showQuality) {
@@ -829,6 +1047,10 @@ private fun ModeTogglePill(
     }
 }
 
+/**
+ * Uses BoxWithConstraints to always fit a perfect rounded square inside BOTH width and height,
+ * eliminating any corner clipping or size-snap glitch when toggling Lyrics <-> Art.
+ */
 @Composable
 private fun SwipeableNeonArtwork(
     artworkUrl: String?,
@@ -845,7 +1067,7 @@ private fun SwipeableNeonArtwork(
     var dragging by remember { mutableStateOf(false) }
 
     val playScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.90f,
+        targetValue = if (isPlaying) 1f else 0.91f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -858,22 +1080,19 @@ private fun SwipeableNeonArtwork(
         label = "artSwipeX"
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        // Ambient Neon Glow Halo behind the cover
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .aspectRatio(1f)
-        ) {
-            val r = (size.minDimension * 0.62f).coerceAtLeast(1f)
+        val side = minOf(maxWidth, maxHeight * 0.94f).coerceAtLeast(120.dp)
+
+        Canvas(modifier = Modifier.size(side * 1.06f)) {
+            val r = (size.minDimension * 0.56f).coerceAtLeast(1f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        n.accentStart.copy(alpha = if (isPlaying) 0.40f else 0.20f),
-                        n.accentEnd.copy(alpha = if (isPlaying) 0.22f else 0.10f),
+                        n.accentStart.copy(alpha = if (isPlaying) 0.36f else 0.18f),
+                        n.accentEnd.copy(alpha = if (isPlaying) 0.20f else 0.09f),
                         Color.Transparent
                     ),
                     center = Offset(size.width / 2f, size.height / 2f),
@@ -883,10 +1102,10 @@ private fun SwipeableNeonArtwork(
             )
         }
 
+        val shape = RoundedCornerShape(26.dp)
         Box(
             modifier = Modifier
-                .fillMaxHeight(0.92f)
-                .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                .size(side)
                 .graphicsLayer {
                     scaleX = playScale
                     scaleY = playScale
@@ -916,7 +1135,7 @@ private fun SwipeableNeonArtwork(
                         }
                     )
                 }
-                .clip(RoundedCornerShape(28.dp))
+                .clip(shape)
                 .border(
                     width = 1.5.dp,
                     brush = Brush.linearGradient(
@@ -926,14 +1145,14 @@ private fun SwipeableNeonArtwork(
                             n.accentEnd.copy(alpha = 0.65f)
                         )
                     ),
-                    shape = RoundedCornerShape(28.dp)
+                    shape = shape
                 )
                 .clickable(onClick = onTap)
         ) {
             Art(
                 url = artworkUrl,
                 modifier = Modifier.fillMaxSize(),
-                corner = 28.dp
+                corner = 26.dp
             )
         }
     }
@@ -1296,19 +1515,19 @@ private fun QualityDialog(
                 val list = heights
                 if (list == null) {
                     Text(
-                        tr("Loading HD options...", "HD options load ho rahe hain..."),
+                        tr("Loading video qualities...", "Video options load ho rahe hain..."),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 } else if (list.isEmpty()) {
                     Text(
-                        tr("No HD options available for this video", "Is video ke liye HD options nahi mile"),
+                        tr("No extra qualities available for this video", "Is video ke extra options nahi mile"),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 } else {
                     list.forEach { h ->
-                        QualityRow("${h}p", current == h) { onPick(h) }
+                        QualityRow(formatQualityOption(h), current == h) { onPick(h) }
                     }
                 }
 
@@ -1355,21 +1574,20 @@ private fun QualityRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Fullscreen video with tap-to-toggle controls and double-tap +/-10s seek */
+/** True full-bleed fullscreen video with sleek neon scrub bar and double-tap +/-10s */
 @Composable
 private fun FullscreenVideo(
     state: UiPlayerState,
     controller: MediaController?,
     onExit: () -> Unit
 ) {
-    val n = MaterialTheme.neon
     var controlsVisible by remember { mutableStateOf(true) }
-    var dragValue by remember { mutableStateOf<Float?>(null) }
+    var scrubOverride by remember { mutableStateOf<Float?>(null) }
     val progress =
         if (state.duration > 0) (state.position.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
 
-    LaunchedEffect(controlsVisible, state.isPlaying, dragValue) {
-        if (controlsVisible && state.isPlaying && dragValue == null) {
+    LaunchedEffect(controlsVisible, state.isPlaying, scrubOverride) {
+        if (controlsVisible && state.isPlaying && scrubOverride == null) {
             delay(3500)
             controlsVisible = false
         }
@@ -1449,31 +1667,26 @@ private fun FullscreenVideo(
                     )
                 }
 
+                val shownMs = scrubOverride?.let { (it * state.duration).toLong() } ?: state.position
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
                 ) {
-                    Slider(
-                        value = dragValue ?: progress,
-                        onValueChange = { dragValue = it },
-                        onValueChangeFinished = {
-                            val f = dragValue
-                            if (f != null && state.duration > 0) {
+                    NeonVideoScrubBar(
+                        progress = progress,
+                        onSeek = { f ->
+                            if (state.duration > 0) {
                                 controller?.seekTo((f * state.duration).toLong())
                             }
-                            dragValue = null
                         },
-                        colors = SliderDefaults.colors(
-                            thumbColor = n.accentEnd,
-                            activeTrackColor = n.accentStart,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.28f)
-                        )
+                        onScrubChange = { scrubOverride = it },
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            fmtTime(state.position),
+                            fmtTime(shownMs),
                             color = Color.White,
                             style = MaterialTheme.typography.bodySmall
                         )
