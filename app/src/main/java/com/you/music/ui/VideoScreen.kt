@@ -74,9 +74,7 @@ import coil.request.ImageRequest
 import com.you.music.R
 import com.you.music.data.AppLanguage
 import com.you.music.data.Downloads
-import com.you.music.data.History
 import com.you.music.data.Lang
-import com.you.music.data.Likes
 import com.you.music.data.MusicRepository
 import com.you.music.data.Pending
 import com.you.music.data.Recommender
@@ -84,6 +82,7 @@ import com.you.music.data.SearchMode
 import com.you.music.data.Song
 import com.you.music.data.UiText
 import com.you.music.data.VideoLayout
+import com.you.music.data.VideoLibrary
 import com.you.music.data.tr
 import com.you.music.ui.theme.neon
 import kotlinx.coroutines.CancellationException
@@ -134,11 +133,13 @@ private val allTopics = listOf(
 
 private val fixedLabels = listOf("Gaming", "Fun", "Music", "News")
 
-private fun computeTabs(): Pair<List<String>, List<Topic>> {
-    val texts = (History.recent.value.take(60) +
-        Likes.liked.value +
-        Downloads.downloads.value +
-        Downloads.videos.value)
+/** Builds personalized Video tabs strictly from Video-section watch history, likes & video downloads */
+private fun computeTabs(
+    videoRecent: List<Song>,
+    videoLiked: List<Song>,
+    videoDownloads: List<Song>
+): Pair<List<String>, List<Topic>> {
+    val texts = (videoRecent.take(60) + videoLiked + videoDownloads)
         .map { (it.title + " " + it.artist).lowercase() }
 
     val counts = allTopics.associateWith { t ->
@@ -185,7 +186,7 @@ private suspend fun fetchHome(ctx: Context, hindi: Boolean, dyn: List<Topic>): L
         val a = async { safeList { Recommender.forYou(ctx, music = false, count = 20) } }
         val b = async {
             safeList {
-                searchVideos(if (hindi) "trending hindi video today" else "trending music video today")
+                searchVideos(if (hindi) "trending hindi video today" else "trending videos today")
             }
         }
         val c = async {
@@ -200,17 +201,17 @@ private suspend fun fetchByKey(ctx: Context, key: String, dyn: List<Topic>): Lis
     return when (key) {
         "Home" -> fetchHome(ctx, hindi, dyn)
         "NEW" -> searchVideos(
-            if (hindi) "new hindi songs video 2026" else "new english songs official video 2026"
+            if (hindi) "new trending videos india 2026" else "new trending videos 2026"
         )
         "Rec" -> {
             val rec = safeList { Recommender.forYou(ctx, music = false) }
             if (rec.size >= 6) rec
             else searchVideos(
-                if (hindi) "popular hindi songs video" else "popular english songs video"
+                if (hindi) "popular hindi videos" else "popular entertainment videos"
             )
         }
         "Trending" -> searchVideos(
-            if (hindi) "trending hindi video today" else "trending music video today"
+            if (hindi) "trending hindi video today" else "trending videos today"
         )
         else -> {
             val t = allTopics.firstOrNull { it.label == key }
@@ -232,10 +233,15 @@ fun VideoScreen(
     val ctx = LocalContext.current
     val n = MaterialTheme.neon
     VideoLayout.init(ctx)
+    VideoLibrary.init(ctx)
     val big by VideoLayout.bigList.collectAsState()
+    val videoRecent by VideoLibrary.recent.collectAsState()
+    val videoLiked by VideoLibrary.liked.collectAsState()
     val focus = LocalFocusManager.current
 
-    val computed = remember { computeTabs() }
+    val computed = remember(videoRecent.size, videoLiked.size, downloadedVideos.size) {
+        computeTabs(videoRecent, videoLiked, downloadedVideos)
+    }
     val tabs = computed.first
     val dyn = computed.second
 
@@ -295,7 +301,6 @@ fun VideoScreen(
     val isLoading = !VideoState.searchActive && VideoState.tabKey in VideoState.loading
 
     Column(modifier.fillMaxSize()) {
-        // Brand Header + Quick Layout Switch + Settings
         Row(
             Modifier
                 .fillMaxWidth()
@@ -342,7 +347,6 @@ fun VideoScreen(
             }
         }
 
-        // Neon Glass Search Pill (double-tap search icon -> built-in browser)
         VideoSearchBar(
             value = VideoState.query,
             onValueChange = { VideoState.query = it },
