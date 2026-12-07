@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
@@ -47,8 +50,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,14 +79,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.session.MediaController
 import coil.compose.AsyncImage
+import com.you.music.data.AudioTrackOption
+import com.you.music.data.AudioTrackPref
 import com.you.music.data.Channel
 import com.you.music.data.Follows
-import com.you.music.data.Likes
 import com.you.music.data.MusicRepository
 import com.you.music.data.Pending
 import com.you.music.data.PlaybackMode
 import com.you.music.data.Song
 import com.you.music.data.UiText
+import com.you.music.data.VideoLibrary
 import com.you.music.data.VideoQuality
 import com.you.music.data.channelOf
 import com.you.music.data.tr
@@ -113,25 +116,36 @@ fun WatchScreen(
     downloadedVideos: List<Song>,
     pending: List<Pending>,
     onClose: () -> Unit,
-    onDownload: (Song) -> Unit
+    onDownload: (Song) -> Unit,
+    onOpenChannel: (Channel) -> Unit = {}
 ) {
     val ctx = LocalContext.current
-    val n = MaterialTheme.neon
     Follows.init(ctx)
+    VideoLibrary.init(ctx)
+
     val follows by Follows.channels.collectAsState()
-    val likedList by Likes.liked.collectAsState()
+    val videoLikes by VideoLibrary.liked.collectAsState()
+    val selectedTrackPair by AudioTrackPref.selected.collectAsState()
+
     var channel by remember { mutableStateOf<Channel?>(null) }
+    var audioTracks by remember { mutableStateOf<List<AudioTrackOption>>(emptyList()) }
     var fullscreen by remember { mutableStateOf(false) }
     var showQuality by remember { mutableStateOf(false) }
+    var showAudioDialog by remember { mutableStateOf(false) }
     var qualityLabelText by remember {
         val q = VideoQuality.get(ctx)
         mutableStateOf(if (q == 0) "Auto" else "${q}p")
     }
 
+    val activeAudioId = selectedTrackPair?.takeIf { it.first == state.mediaId }?.second
+    val activeAudioLabel = audioTracks.firstOrNull { it.id == activeAudioId }?.label
+
     LaunchedEffect(state.mediaId) {
         channel = null
+        audioTracks = emptyList()
         if (state.mediaId.isNotEmpty()) {
             channel = MusicRepository.channelOf(state.mediaId)
+            audioTracks = MusicRepository.audioTracks(state.mediaId)
         }
     }
 
@@ -162,7 +176,7 @@ fun WatchScreen(
     val song = Song(state.title, state.artist, state.mediaId, state.artwork)
     val saved = downloadedVideos.any { it.url == song.url }
     val pend = pending.firstOrNull { it.video && it.song.url == song.url }
-    val isLiked = likedList.any { it.url == song.url }
+    val isLiked = videoLikes.any { it.url == song.url }
 
     if (fullscreen) {
         PlayerBox(
@@ -170,22 +184,35 @@ fun WatchScreen(
             controller = controller,
             fullscreen = true,
             qualityText = qualityLabelText,
+            audioBadge = if (audioTracks.isNotEmpty()) {
+                activeAudioLabel?.take(10) ?: tr("Audio", "Audio")
+            } else null,
             onBack = { fullscreen = false },
             onFullscreen = { fullscreen = false },
             onSettings = { showQuality = true },
+            onAudioClick = { showAudioDialog = true },
             modifier = Modifier.fillMaxSize()
         )
     } else {
         NeonBackdrop(intensity = 0.9f) {
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
                 PlayerBox(
                     state = state,
                     controller = controller,
                     fullscreen = false,
                     qualityText = qualityLabelText,
+                    audioBadge = if (audioTracks.isNotEmpty()) {
+                        activeAudioLabel?.take(10) ?: tr("Audio", "Audio")
+                    } else null,
                     onBack = onClose,
                     onFullscreen = { fullscreen = true },
                     onSettings = { showQuality = true },
+                    onAudioClick = { showAudioDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
@@ -196,7 +223,6 @@ fun WatchScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    // Video Title
                     Text(
                         text = state.title,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
@@ -209,7 +235,7 @@ fun WatchScreen(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    // Sleek Frosted Glass Action Pills Row
+                    // Action Pills Row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -223,8 +249,17 @@ fun WatchScreen(
                             label = if (isLiked) tr("Liked", "Liked") else tr("Like", "Like"),
                             accented = isLiked,
                             enabled = state.mediaId.isNotEmpty(),
-                            onClick = { Likes.toggle(song) }
+                            onClick = { VideoLibrary.toggleLike(song) }
                         )
+                        if (audioTracks.isNotEmpty()) {
+                            WatchActionPill(
+                                icon = Icons.Rounded.Language,
+                                label = activeAudioLabel?.take(14) ?: tr("Audio track", "Audio language"),
+                                accented = activeAudioId != null,
+                                enabled = state.mediaId.isNotEmpty(),
+                                onClick = { showAudioDialog = true }
+                            )
+                        }
                         WatchActionPill(
                             icon = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                             label = when {
@@ -276,13 +311,16 @@ fun WatchScreen(
                         }
                     }
 
-                    // Channel Frosted Glass Card
+                    // Clickable Channel Glass Card
                     val ch = channel
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .glassSurface(corner = 18.dp, strong = false)
+                            .clickable(enabled = ch != null) {
+                                if (ch != null) onOpenChannel(ch)
+                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -324,7 +362,8 @@ fun WatchScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = tr("Channel", "Channel"),
+                                text = if (ch != null) tr("Tap to open channel", "Channel kholne ke liye tap karo")
+                                else tr("Channel", "Channel"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -351,6 +390,18 @@ fun WatchScreen(
                 }
             }
         }
+    }
+
+    if (showAudioDialog && state.mediaId.isNotEmpty()) {
+        AudioTrackDialog(
+            tracks = audioTracks,
+            selectedId = activeAudioId,
+            onPick = { trackId ->
+                AudioTrackPref.set(controller, state.mediaId, trackId)
+                showAudioDialog = false
+            },
+            onDismiss = { showAudioDialog = false }
+        )
     }
 
     if (showQuality) {
@@ -412,23 +463,24 @@ private fun PlayerBox(
     controller: MediaController?,
     fullscreen: Boolean,
     qualityText: String,
+    audioBadge: String?,
     onBack: () -> Unit,
     onFullscreen: () -> Unit,
     onSettings: () -> Unit,
+    onAudioClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val n = MaterialTheme.neon
     var controls by remember { mutableStateOf(true) }
     var tick by remember { mutableIntStateOf(0) }
-    var drag by remember { mutableStateOf<Float?>(null) }
-    // -1 = rewind 10s, 1 = forward 10s, 0 = none
+    var scrubFrac by remember { mutableStateOf<Float?>(null) }
     var seekFlash by remember { mutableIntStateOf(0) }
     var seekFlashTick by remember { mutableIntStateOf(0) }
-    val duration = maxOf(state.duration, 1L).toFloat()
+    val progress =
+        if (state.duration > 0) (state.position.toFloat() / state.duration).coerceIn(0f, 1f) else 0f
 
-    // Auto-hide controls after 3.5 seconds while playing
-    LaunchedEffect(controls, state.isPlaying, drag, tick) {
-        if (controls && state.isPlaying && drag == null) {
+    LaunchedEffect(controls, state.isPlaying, scrubFrac, tick) {
+        if (controls && state.isPlaying && scrubFrac == null) {
             delay(3500)
             controls = false
         }
@@ -452,7 +504,6 @@ private fun PlayerBox(
     Box(modifier.background(Color.Black)) {
         VideoSurface(controller, Modifier.fillMaxSize())
 
-        // Tap = toggle controls, double tap = -10s / +10s with animated feedback
         Box(
             Modifier
                 .matchParentSize()
@@ -475,7 +526,6 @@ private fun PlayerBox(
                 }
         )
 
-        // Double-tap animated -10s / +10s visual badge
         AnimatedVisibility(
             visible = seekFlash == -1,
             enter = fadeIn(),
@@ -517,13 +567,13 @@ private fun PlayerBox(
                         Brush.verticalGradient(
                             listOf(
                                 Color.Black.copy(alpha = 0.65f),
-                                Color.Black.copy(alpha = 0.20f),
+                                Color.Black.copy(alpha = 0.18f),
                                 Color.Black.copy(alpha = 0.72f)
                             )
                         )
                     )
             ) {
-                // Top Overlay: Back + Title (fullscreen) + Quality Pill
+                // Top Overlay: Back + Title + Multi-Language Audio Pill (if available) + Quality Pill
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -549,6 +599,35 @@ private fun PlayerBox(
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
+                    }
+                    if (audioBadge != null) {
+                        Row(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(1.dp, n.accentEnd.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                .clickable {
+                                    tick++
+                                    onAudioClick()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Language,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = audioBadge,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -635,39 +714,36 @@ private fun PlayerBox(
                     }
                 }
 
-                // Bottom Timeline + Fullscreen
+                // Bottom Sleek Glowing Scrub Bar + Fullscreen
+                val shownPosMs = scrubFrac?.let { (it * state.duration).toLong() } ?: state.position
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 4.dp, bottom = 4.dp),
+                        .padding(start = 14.dp, end = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        fmt((drag ?: state.position.toFloat()).toLong()),
+                        fmt(shownPosMs),
                         color = Color.White,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Slider(
-                        value = (drag ?: state.position.toFloat()).coerceIn(0f, duration),
-                        onValueChange = {
-                            drag = it
+                    NeonVideoScrubBar(
+                        progress = progress,
+                        onSeek = { f ->
+                            if (state.duration > 0) {
+                                controller?.seekTo((f * state.duration).toLong())
+                            }
                             tick++
                         },
-                        onValueChangeFinished = {
-                            drag?.let { controller?.seekTo(it.toLong()) }
-                            drag = null
+                        onScrubChange = {
+                            scrubFrac = it
+                            if (it != null) tick++
                         },
-                        valueRange = 0f..duration,
-                        colors = SliderDefaults.colors(
-                            thumbColor = n.accentEnd,
-                            activeTrackColor = n.accentStart,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.30f)
-                        ),
                         modifier = Modifier
                             .weight(1f)
-                            .padding(horizontal = 6.dp)
+                            .padding(horizontal = 10.dp)
                     )
                     Text(
                         fmt(state.duration),
@@ -762,7 +838,7 @@ private fun PlaybackQualityDialog(
                 val list = heights
                 if (list == null) {
                     Text(
-                        tr("Loading HD options...", "HD quality dhundh raha hoon..."),
+                        tr("Loading video options...", "Quality dhundh raha hoon..."),
                         modifier = Modifier.padding(vertical = 12.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -778,7 +854,7 @@ private fun PlaybackQualityDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "${h}p (HD)",
+                                formatQualityOption(h),
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = if (current == h) FontWeight.Bold else FontWeight.Normal,
