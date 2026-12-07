@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -200,11 +201,13 @@ private fun SyncedLyrics(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 28.dp, bottom = 52.dp, start = 12.dp, end = 12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp, start = 12.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             itemsIndexed(lines) { i, line ->
@@ -212,14 +215,14 @@ private fun SyncedLyrics(
                 val isPast = active >= 0 && i < active
 
                 val scale by animateFloatAsState(
-                    targetValue = if (isActive) 1.04f else 0.95f,
+                    targetValue = if (isActive) 1.03f else 0.96f,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "lyricScale"
                 )
                 val targetColor = when {
                     isActive -> if (n.isDark) Color.White else MaterialTheme.colorScheme.onSurface
                     isPast -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
-                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.50f)
                 }
                 val textColor by animateColorAsState(
                     targetValue = targetColor,
@@ -261,8 +264,8 @@ private fun SyncedLyrics(
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                             },
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = if (isActive) 21.sp else 17.sp,
-                            lineHeight = if (isActive) 28.sp else 23.sp,
+                            fontSize = if (isActive) 20.sp else 17.sp,
+                            lineHeight = if (isActive) 27.sp else 23.sp,
                             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold
                         ),
                         color = textColor
@@ -271,20 +274,12 @@ private fun SyncedLyrics(
             }
         }
 
-        // Subtle bottom hint badge
+        // Dedicated non-overlapping footer bar
+        HorizontalDivider(color = n.glassBorderSoft)
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            n.surfaceDeep.copy(alpha = if (n.isDark) 0.85f else 0.72f)
-                        )
-                    )
-                )
-                .padding(vertical = 8.dp),
+                .padding(vertical = 7.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
