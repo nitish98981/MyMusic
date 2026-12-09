@@ -94,6 +94,29 @@ object VideoLibrary {
         return url in _disliked.value
     }
 
+    fun mergeFromCloud(
+        cloudRecent: List<Song>,
+        cloudLiked: List<Song>,
+        cloudDisliked: Set<String>
+    ) {
+        syncStore()
+        val mRecent = (_recent.value + cloudRecent).distinctBy { it.url }.take(60)
+        if (mRecent != _recent.value) {
+            _recent.value = mRecent
+            saveSongs("recent", mRecent)
+        }
+        val mLiked = (_liked.value + cloudLiked).distinctBy { it.url }
+        if (mLiked != _liked.value) {
+            _liked.value = mLiked
+            saveSongs("liked", mLiked)
+        }
+        val mDisliked = _disliked.value + cloudDisliked
+        if (mDisliked != _disliked.value) {
+            _disliked.value = mDisliked
+            saveStrings("disliked", mDisliked)
+        }
+    }
+
     private fun saveSongs(key: String, list: List<Song>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
