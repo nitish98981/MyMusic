@@ -4,7 +4,9 @@ import android.app.Application
 import android.util.Log
 import com.you.music.data.Accounts
 import com.you.music.data.AudioCache
+import com.you.music.data.CloudSync
 import com.you.music.data.Downloads
+import com.you.music.data.Follows
 import com.you.music.data.History
 import com.you.music.data.Likes
 import com.you.music.data.Playlists
@@ -30,13 +32,15 @@ class MusicApp : Application() {
 
         AudioCache.init(this)
 
-        // Accounts first so every store loads the active account's data
+        // Accounts first, then all stores, then CloudSync auto-sync
         Accounts.init(this)
         Downloads.init(this)
         Likes.init(this)
         Playlists.init(this)
         History.init(this)
+        Follows.init(this)
         VideoLibrary.init(this)
+        CloudSync.init(this)
 
         NewPipe.init(
             NewPipeDownloader.create(),
