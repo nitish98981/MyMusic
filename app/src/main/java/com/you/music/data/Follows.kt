@@ -30,7 +30,7 @@ object Follows {
                     avatar = o.optString("avatar").ifEmpty { null }
                 )
             }
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
             emptyList()
         }
     }
@@ -42,6 +42,14 @@ object Follows {
             if (isFollowing(ch.url)) _channels.value.filter { it.url != ch.url }
             else _channels.value + ch
         save()
+    }
+
+    fun mergeFromCloud(cloud: List<Channel>) {
+        val merged = (_channels.value + cloud).distinctBy { it.url }
+        if (merged != _channels.value) {
+            _channels.value = merged
+            save()
+        }
     }
 
     private fun save() {
