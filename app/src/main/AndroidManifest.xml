@@ -9,8 +9,8 @@
 
     <application
         android:name=".MusicApp"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_luxeplay_icon"
+        android:roundIcon="@drawable/ic_luxeplay_icon"
         android:label="LuxePlay"
         android:theme="@style/Theme.MyMusic">
 
@@ -32,7 +32,7 @@
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:label="Play in LuxePlay"
-            android:icon="@mipmap/ic_launcher">
+            android:icon="@drawable/ic_luxeplay_icon">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
