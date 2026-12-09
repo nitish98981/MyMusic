@@ -93,6 +93,18 @@ fun HomeScreen(
         }
     }
 
+    val cfg = remember(lang) { HomeRepository.config(lang) }
+    val allCategories = remember(cfg) {
+        val out = ArrayList<Category>()
+        val maxCols = cfg.rows.maxOfOrNull { it.size } ?: 0
+        for (col in 0 until maxCols) {
+            for (row in cfg.rows) {
+                if (col < row.size) out.add(row[col])
+            }
+        }
+        out
+    }
+
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greeting = when (hour) {
         in 5..11 -> tr("Good morning", "Good morning")
@@ -203,16 +215,70 @@ fun HomeScreen(
                     item { SongRow(d.popular, onPlay) }
                 }
 
-                val cfg = HomeRepository.config(lang)
-                item { SectionTitle(tr("Moods & Eras", "Moods & Playlists")) }
-                cfg.rows.forEach { row ->
-                    item { CategoryRow(row, onOpenCollection) }
+                // Direct Playable Song Card Rows for every Mood & Genre (Bollywood, Sad, Bhojpuri, Party, Hollywood, Happy, etc.)
+                items(allCategories, key = { it.query }) { category ->
+                    GenreSongSection(
+                        category = category,
+                        onPlay = onPlay,
+                        onSeeAll = { list -> onOpenCollection(category.title, list) }
+                    )
                 }
 
                 item { SectionTitle(tr("Top Artists", "Artists")) }
                 item { ArtistRow(cfg.artists, onOpenCollection) }
             }
         }
+    }
+}
+
+/** Lazy-loaded horizontal Song Card row for each genre/mood slot (exact same style as Trending Today) */
+@Composable
+private fun GenreSongSection(
+    category: Category,
+    onPlay: (List<Song>, Int) -> Unit,
+    onSeeAll: (List<Song>) -> Unit
+) {
+    var songs by remember(category.query) {
+        mutableStateOf(HomeRepository.peekCollection(category.query))
+    }
+
+    LaunchedEffect(category.query) {
+        if (songs == null) {
+            songs = HomeRepository.collection(category.query)
+        }
+    }
+
+    val list = songs
+    if (list != null && list.isEmpty()) return
+
+    SectionTitle(
+        text = category.title,
+        actionLabel = if (!list.isNullOrEmpty()) tr("See all", "Sab dekho") else null,
+        onAction = if (!list.isNullOrEmpty()) { { onSeeAll(list) } } else null
+    )
+
+    if (list == null) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(4) {
+                Column(
+                    Modifier
+                        .width(146.dp)
+                        .glassSurface(corner = 18.dp, strong = false)
+                        .padding(8.dp)
+                ) {
+                    ShimmerBox(Modifier.size(130.dp), corner = 14.dp)
+                    Spacer(Modifier.height(8.dp))
+                    ShimmerBox(Modifier.fillMaxWidth(0.85f).height(14.dp), corner = 6.dp)
+                    Spacer(Modifier.height(5.dp))
+                    ShimmerBox(Modifier.fillMaxWidth(0.55f).height(11.dp), corner = 6.dp)
+                }
+            }
+        }
+    } else {
+        SongRow(list.take(12), onPlay)
     }
 }
 
@@ -224,7 +290,6 @@ private fun HomeShimmerSkeleton() {
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Quick Picks shimmer 2x2
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             repeat(2) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -233,10 +298,8 @@ private fun HomeShimmerSkeleton() {
                 }
             }
         }
-        // Featured Carousel shimmer
         ShimmerBox(Modifier.width(130.dp).height(20.dp), corner = 8.dp)
         ShimmerBox(Modifier.fillMaxWidth().aspectRatio(1.68f), corner = 24.dp)
-        // Song Row shimmer
         ShimmerBox(Modifier.width(150.dp).height(20.dp), corner = 8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             repeat(3) {
@@ -326,10 +389,16 @@ private fun QuickPickTile(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(
+    text: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     val n = MaterialTheme.neon
     Row(
-        modifier = Modifier.padding(start = 16.dp, top = 22.dp, end = 16.dp, bottom = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 22.dp, end = 16.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -343,8 +412,23 @@ private fun SectionTitle(text: String) {
         Text(
             text = text,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = n.accentEnd,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -442,7 +526,6 @@ private fun HeroCard(song: Song, rank: Int, onClick: () -> Unit) {
                 )
         )
 
-        // Glowing Rank Badge
         Box(
             Modifier
                 .align(Alignment.TopStart)
@@ -572,90 +655,6 @@ private fun SongCard(song: Song, onClick: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun CategoryRow(
-    items: List<Category>,
-    onOpen: (String, List<Song>) -> Unit
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        itemsIndexed(items) { index, category ->
-            CategoryCard(category, big = index == 0, onOpen = onOpen)
-        }
-    }
-}
-
-@Composable
-private fun CategoryCard(
-    category: Category,
-    big: Boolean,
-    onOpen: (String, List<Song>) -> Unit
-) {
-    val n = MaterialTheme.neon
-    val scope = rememberCoroutineScope()
-    var songs by remember(category.query) {
-        mutableStateOf(HomeRepository.peekCollection(category.query))
-    }
-    LaunchedEffect(category.query) {
-        if (songs == null) songs = HomeRepository.collection(category.query)
-    }
-
-    val cover = songs?.firstOrNull()?.thumb?.sized(500)
-    val w = if (big) 232.dp else 136.dp
-    val h = if (big) 148.dp else 136.dp
-    val shape = RoundedCornerShape(20.dp)
-
-    Box(
-        Modifier
-            .width(w)
-            .height(h)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(
-                1.dp,
-                if (big) Brush.linearGradient(listOf(n.accentStart.copy(0.6f), n.accentEnd.copy(0.45f)))
-                else Brush.verticalGradient(listOf(n.glassBorder, n.glassBorderSoft)),
-                shape
-            )
-            .clickable {
-                scope.launch {
-                    val list = songs?.takeIf { it.isNotEmpty() }
-                        ?: HomeRepository.collection(category.query)
-                    if (list.isNotEmpty()) onOpen(category.title, list)
-                }
-            }
-    ) {
-        if (cover != null) {
-            Art(cover, Modifier.fillMaxSize(), 20.dp)
-        } else {
-            ShimmerBox(Modifier.fillMaxSize(), corner = 20.dp)
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
-                    )
-                )
-        )
-        Text(
-            category.title,
-            color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 2,
-            style = if (big) MaterialTheme.typography.titleLarge
-            else MaterialTheme.typography.titleMedium,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(12.dp)
         )
     }
 }
