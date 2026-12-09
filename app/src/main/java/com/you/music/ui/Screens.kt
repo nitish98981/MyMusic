@@ -103,6 +103,7 @@ import com.you.music.data.PlaybackMode
 import com.you.music.data.PlaybackSource
 import com.you.music.data.Playlists
 import com.you.music.data.Privacy
+import com.you.music.data.Recommender
 import com.you.music.data.SearchMode
 import com.you.music.data.Song
 import com.you.music.data.UiText
@@ -112,8 +113,36 @@ import com.you.music.data.tr
 import com.you.music.ui.theme.ThemeManager
 import com.you.music.ui.theme.ThemeSettings
 import com.you.music.ui.theme.neon
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val noiseWords = setOf(
+    "official", "video", "audio", "lyrical", "lyrics", "lyric", "full",
+    "song", "songs", "hd", "4k", "slowed", "reverb", "lofi", "status",
+    "remix", "cover", "unplugged", "live", "version", "music", "from", "ft", "feat"
+)
+
+/** Normalizes a track title to detect duplicate uploads (audio/video/lyrical/slowed copies) */
+private fun songFingerprint(title: String): String {
+    val stripped = title.lowercase()
+        .replace(Regex("\\(.*?\\)"), " ")
+        .replace(Regex("\\[.*?\\]"), " ")
+        .replace(Regex("#\\S+"), " ")
+        .replace(Regex("\\s[-–|].*$"), " ")
+        .replace(Regex("[^a-z0-9\\s]"), " ")
+    val words = stripped.split(Regex("\\s+"))
+        .filter { it.length >= 2 && it !in noiseWords }
+        .take(4)
+    return words.joinToString(" ").ifBlank { title.lowercase().trim() }
+}
+
+private fun isSameSongTitle(a: String, b: String): Boolean {
+    if (a.isBlank() || b.isBlank()) return false
+    if (a == b) return true
+    if (a.length >= 6 && b.length >= 6 && (a.contains(b) || b.contains(a))) return true
+    return false
+}
 
 class UiPlayerState {
     var mediaId by mutableStateOf("")
@@ -197,6 +226,7 @@ fun MusicApp(
     var mainTab by remember { mutableIntStateOf(1) }
     var profileSection by remember { mutableStateOf<String?>(null) }
     var openChannel by remember { mutableStateOf<Channel?>(null) }
+    var mixJob by remember { mutableStateOf<Job?>(null) }
 
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -313,10 +343,68 @@ fun MusicApp(
     }
 
     val playList: (List<Song>, Int) -> Unit = { list, index ->
+        mixJob?.cancel()
         PlaybackSource.inVideoSection = false
         AudioTrackPref.clear()
         PlaybackMode.set(controller, false, reload = false)
         playRaw(list, index)
+    }
+
+    /**
+     * Smart Radio Mix: plays the chosen track immediately, then fetches and queues up to 18
+     * diverse related songs in the background while filtering out duplicate audio/video/remix
+     * versions of the same song!
+     */
+    val playWithMix: (Song) -> Unit = { song ->
+        mixJob?.cancel()
+        PlaybackSource.inVideoSection = false
+        AudioTrackPref.clear()
+        PlaybackMode.set(controller, false, reload = false)
+        controller?.let { c ->
+            c.setMediaItem(song.toMediaItem())
+            c.prepare()
+            c.play()
+        }
+        mixJob = scope.launch {
+            val seedFp = songFingerprint(song.title)
+            val related = try {
+                Recommender.related(song.url, minSec = 60L, maxSec = 600L)
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            val fallback = if (related.size < 6) {
+                try {
+                    Recommender.forYou(null, music = true, count = 15)
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            } else emptyList()
+
+            val seenUrls = HashSet<String>().apply { add(song.url) }
+            val seenFps = ArrayList<String>().apply { add(seedFp) }
+            val artistCounts = HashMap<String, Int>()
+            val mix = ArrayList<Song>()
+
+            for (cand in related + fallback) {
+                if (!seenUrls.add(cand.url)) continue
+                val fp = songFingerprint(cand.title)
+                if (seenFps.any { isSameSongTitle(it, fp) }) continue
+                val artistCount = artistCounts[cand.artist] ?: 0
+                if (artistCount >= 2) continue
+                artistCounts[cand.artist] = artistCount + 1
+                seenFps.add(fp)
+                mix.add(cand)
+                if (mix.size >= 18) break
+            }
+
+            if (mix.isNotEmpty()) {
+                controller?.let { c ->
+                    if (c.currentMediaItem?.mediaId == song.url) {
+                        c.addMediaItems(mix.map { it.toMediaItem() })
+                    }
+                }
+            }
+        }
     }
 
     val playNext: (Song) -> Unit = { song ->
@@ -348,6 +436,7 @@ fun MusicApp(
     }
 
     val playVideos: (List<Song>, Int) -> Unit = { list, index ->
+        mixJob?.cancel()
         PlaybackSource.inVideoSection = true
         AudioTrackPref.clear()
         PlaybackMode.set(controller, true, reload = false)
@@ -472,7 +561,10 @@ fun MusicApp(
                                         song = song,
                                         isDownloaded = downloaded.any { it.url == song.url },
                                         progress = progressMap[song.url],
-                                        onClick = { playList(list, index) },
+                                        onClick = {
+                                            if (sec == "recent") playWithMix(song)
+                                            else playList(list, index)
+                                        },
                                         onPlayNext = { playNext(song) },
                                         onAddToQueue = { addToQueue(song) },
                                         onDownloadToggle = { Downloads.toggle(song) },
@@ -494,7 +586,7 @@ fun MusicApp(
                         ) {
                             Image(
                                 painter = painterResource(R.drawable.ic_launcher_art),
-                                contentDescription = "MyMusic Logo",
+                                contentDescription = "LuxePlay Logo",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(34.dp)
@@ -608,7 +700,11 @@ fun MusicApp(
 
                         if (isHome) {
                             HomeScreen(
-                                onPlay = { list, index -> playList(list, index) },
+                                onPlay = { list, index ->
+                                    val chosen = list.getOrNull(index)
+                                    if (chosen != null) playWithMix(chosen)
+                                    else playList(list, index)
+                                },
                                 onOpenCollection = { title, songs -> collection = title to songs },
                                 modifier = Modifier.weight(1f)
                             )
@@ -726,13 +822,17 @@ fun MusicApp(
                                 }
                             }
 
+                            val useSmartMix = (tab == 0 && searchActive) || tab == 4
                             LazyColumn(Modifier.weight(1f)) {
                                 itemsIndexed(shown) { index, song ->
                                     TrackItem(
                                         song = song,
                                         isDownloaded = downloaded.any { it.url == song.url },
                                         progress = progressMap[song.url],
-                                        onClick = { playList(shown, index) },
+                                        onClick = {
+                                            if (useSmartMix) playWithMix(song)
+                                            else playList(shown, index)
+                                        },
                                         onPlayNext = { playNext(song) },
                                         onAddToQueue = { addToQueue(song) },
                                         onDownloadToggle = { Downloads.toggle(song) },
@@ -761,6 +861,7 @@ fun MusicApp(
                             controller = controller,
                             onOpen = { showWatch = true },
                             onClose = {
+                                mixJob?.cancel()
                                 controller?.let { c ->
                                     c.stop()
                                     c.clearMediaItems()
@@ -788,7 +889,7 @@ fun MusicApp(
                 )
             }
 
-            // Channel Page Overlay (sits beneath WatchScreen so Back returns cleanly to the Channel)
+            // Channel Page Overlay
             val ch = openChannel
             if (ch != null) {
                 Box(
@@ -808,8 +909,6 @@ fun MusicApp(
                 }
             }
 
-            // WatchScreen & NowPlayingScreen handle their own insets when not fullscreen
-            // so landscape fullscreen video renders true 100% edge-to-edge!
             AnimatedVisibility(
                 visible = showWatch,
                 enter = slideInVertically { it },
@@ -889,7 +988,7 @@ fun MusicApp(
                                 showPrivacy = false
                                 playVideos(listOf(s), 0)
                             } else {
-                                playList(listOf(s), 0)
+                                playWithMix(s)
                             }
                         }
                     )
