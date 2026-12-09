@@ -24,10 +24,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +59,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.you.music.data.Accounts
+import com.you.music.data.CloudSync
 import com.you.music.data.Prefs
+import com.you.music.data.UiText
 import com.you.music.data.tr
 import com.you.music.ui.theme.Presets
 import com.you.music.ui.theme.ThemeManager
@@ -103,12 +109,14 @@ fun SettingsScreen(
                 )
             }
 
-            // Card 1: Appearance & Neon Theme
+            // Card 1: Online Cloud Sync Account (Supabase)
+            CloudAccountSection()
+
+            // Card 2: Appearance & Theme
             SettingsGroupCard(
                 icon = Icons.Rounded.ColorLens,
                 title = tr("Appearance & Theme", "Theme & Colors")
             ) {
-                // Live Neon Theme Preview Banner
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -129,7 +137,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = tr("Neon Dark Glass", "Neon Dark Glass"),
+                            text = "LuxePlay • Neon Glass",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -183,7 +191,7 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    text = tr("Neon accent preset", "Accent preset"),
+                    text = tr("Accent preset", "Accent preset"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -241,10 +249,10 @@ fun SettingsScreen(
                 }
             }
 
-            // Card 2 & 3: Languages (English/Hinglish + Content), Layout, Playback, Sleep Timer
+            // Languages, Layout, Playback, Sleep Timer
             ExtraSettings()
 
-            // Card 4: SponsorBlock
+            // SponsorBlock
             SettingsGroupCard(
                 icon = Icons.Rounded.Block,
                 title = "SponsorBlock"
@@ -263,12 +271,254 @@ fun SettingsScreen(
                 )
             }
 
-            // Card 5: Local Account
+            // Local Offline Profile Switcher
             AccountSection()
 
             Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+@Composable
+private fun CloudAccountSection() {
+    val n = MaterialTheme.neon
+    val cloudEmail by CloudSync.email.collectAsState()
+    val busy by CloudSync.busy.collectAsState()
+    val status by CloudSync.status.collectAsState()
+    var dialogMode by remember { mutableStateOf<String?>(null) }
+
+    SettingsGroupCard(
+        icon = if (cloudEmail != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+        title = tr("Online Cloud Sync", "Online Cloud Login")
+    ) {
+        if (cloudEmail == null) {
+            Text(
+                text = tr(
+                    "Sign in with email & password to safely back up your Liked songs, Playlists, Following channels, and History online.",
+                    "Email aur password se online login karo — tumhare Liked gaane, Playlists aur Follow kiye channels hamesha cloud me safe rahenge!"
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeonGradientButton(
+                    text = tr("Sign In", "Login"),
+                    onClick = { dialogMode = "login" }
+                )
+                NeonChip(
+                    selected = false,
+                    label = tr("Create Account", "Naya Account"),
+                    onClick = { dialogMode = "signup" }
+                )
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(neonGradientBrush()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.CloudDone,
+                        contentDescription = null,
+                        tint = neonOnAccent(),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = cloudEmail ?: "",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = n.accentEnd
+                    )
+                    Text(
+                        text = status.ifBlank { tr("Auto-sync enabled", "Auto-sync chalu hai") },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = n.accentEnd
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeonGradientButton(
+                    text = tr("Sync Now", "Abhi Sync karo"),
+                    icon = Icons.Rounded.Sync,
+                    enabled = !busy,
+                    onClick = { CloudSync.syncNow() }
+                )
+                NeonChip(
+                    selected = false,
+                    label = tr("Sign Out", "Logout"),
+                    onClick = { CloudSync.signOut() }
+                )
+            }
+        }
+    }
+
+    val mode = dialogMode
+    if (mode != null) {
+        CloudAuthDialog(
+            isSignUp = mode == "signup",
+            onDismiss = { dialogMode = null },
+            onDone = { dialogMode = null }
+        )
+    }
+}
+
+@Composable
+private fun CloudAuthDialog(
+    isSignUp: Boolean,
+    onDismiss: () -> Unit,
+    onDone: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val n = MaterialTheme.neon
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var info by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Text(
+                if (isSignUp) tr("Create Cloud Account", "Naya Cloud Account")
+                else tr("Cloud Sign In", "Cloud Login")
+            )
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    singleLine = true,
+                    enabled = !busy,
+                    label = { Text(tr("Email", "Email")) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    singleLine = true,
+                    enabled = !busy,
+                    label = { Text(tr("Password (6+ chars)", "Password (6+ akshar)")) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                if (isSignUp) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = confirm,
+                        onValueChange = { confirm = it },
+                        singleLine = true,
+                        enabled = !busy,
+                        label = { Text(tr("Confirm password", "Password dobara")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
+                } else {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            error = null
+                            info = null
+                            busy = true
+                            scope.launch {
+                                val res = CloudSync.resetPassword(email)
+                                busy = false
+                                if (res == null) {
+                                    info = UiText.pick(
+                                        "Password reset link sent to your email!",
+                                        "Password reset link tumhare email par bhej diya hai!"
+                                    )
+                                } else {
+                                    error = res
+                                }
+                            }
+                        }
+                    ) {
+                        Text(tr("Forgot password?", "Password bhool gaye?"), color = n.accentEnd)
+                    }
+                }
+                if (busy) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = n.accentEnd
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            tr("Connecting & syncing...", "Connect & sync ho raha hai..."),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                if (info != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        info!!,
+                        color = n.accentEnd,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && email.isNotBlank() && password.isNotBlank(),
+                onClick = {
+                    error = null
+                    info = null
+                    if (isSignUp && password != confirm) {
+                        error = UiText.pick("Passwords do not match", "Dono password same nahi hain")
+                        return@TextButton
+                    }
+                    busy = true
+                    scope.launch {
+                        val res = if (isSignUp) {
+                            CloudSync.signUp(email, password)
+                        } else {
+                            CloudSync.signIn(email, password)
+                        }
+                        busy = false
+                        if (res == null) onDone() else error = res
+                    }
+                }
+            ) {
+                Text(if (isSignUp) tr("Create", "Banao") else tr("Sign In", "Login"))
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) {
+                Text(tr("Cancel", "Cancel"))
+            }
+        }
+    )
 }
 
 @Composable
@@ -369,7 +619,7 @@ private fun AccountSection() {
 
     SettingsGroupCard(
         icon = Icons.Rounded.Person,
-        title = tr("Local Account", "Local Account")
+        title = tr("Offline Device Profile", "Offline Phone Profile")
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -395,7 +645,7 @@ private fun AccountSection() {
                     color = n.accentEnd
                 )
                 Text(
-                    text = tr("Stored locally on your phone only", "Sirf is phone me save hota hai"),
+                    text = tr("Stored locally on this phone", "Sirf is phone me save hota hai"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -406,12 +656,12 @@ private fun AccountSection() {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (user == null) {
                 NeonGradientButton(
-                    text = tr("Login", "Login"),
+                    text = tr("Switch Profile", "Login"),
                     onClick = { dialog = "login" }
                 )
                 NeonChip(
                     selected = false,
-                    label = tr("Create account", "Naya account"),
+                    label = tr("New Local Profile", "Naya Profile"),
                     onClick = { dialog = "register" }
                 )
             } else {
@@ -422,16 +672,6 @@ private fun AccountSection() {
                 )
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = tr(
-                "Each account keeps separate likes, playlists, recent history, and offline downloads. Passwords cannot be recovered if forgotten.",
-                "Har account ke liked, playlists, recent aur offline list alag hote hain. Password bhool gaye to recover nahi hota."
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 
     val d = dialog
@@ -455,8 +695,8 @@ private fun AuthDialog(register: Boolean, onDismiss: () -> Unit, onDone: () -> U
         onDismissRequest = onDismiss,
         title = {
             Text(
-                if (register) tr("Create account", "Naya account banao")
-                else tr("Login", "Login")
+                if (register) tr("Create local profile", "Naya local profile banao")
+                else tr("Local profile login", "Local login")
             )
         },
         text = {
