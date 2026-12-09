@@ -59,6 +59,26 @@ object Playlists {
         save()
     }
 
+    fun mergeFromCloud(cloud: List<Playlist>) {
+        val byKey = LinkedHashMap<String, Playlist>()
+        _all.value.forEach { p -> byKey[p.id] = p }
+        cloud.forEach { cp ->
+            val existing = byKey[cp.id]
+                ?: byKey.values.firstOrNull { it.name.equals(cp.name, ignoreCase = true) }
+            if (existing != null) {
+                val mergedSongs = (existing.songs + cp.songs).distinctBy { it.url }
+                byKey[existing.id] = existing.copy(songs = mergedSongs)
+            } else {
+                byKey[cp.id] = cp.copy(songs = cp.songs.distinctBy { it.url })
+            }
+        }
+        val merged = byKey.values.toList()
+        if (merged != _all.value) {
+            _all.value = merged
+            save()
+        }
+    }
+
     private fun save() {
         val arr = JSONArray()
         _all.value.forEach { p ->
