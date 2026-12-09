@@ -32,6 +32,14 @@ object Likes {
         save()
     }
 
+    fun mergeFromCloud(cloud: List<Song>) {
+        val merged = (_liked.value + cloud).distinctBy { it.url }
+        if (merged != _liked.value) {
+            _liked.value = merged
+            save()
+        }
+    }
+
     private fun save() {
         val arr = JSONArray()
         _liked.value.forEach {
