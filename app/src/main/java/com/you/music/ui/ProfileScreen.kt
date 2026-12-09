@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.you.music.data.Accounts
 import com.you.music.data.Channel
+import com.you.music.data.CloudSync
 import com.you.music.data.Follows
 import com.you.music.data.Privacy
 import com.you.music.data.Song
@@ -151,6 +154,8 @@ fun ProfileScreen(
     val follows by Follows.channels.collectAsState()
     val privActive by Privacy.active.collectAsState()
     val accountUser by Accounts.current.collectAsState()
+    val cloudEmail by CloudSync.email.collectAsState()
+    val cloudStatus by CloudSync.status.collectAsState()
     var showPicker by remember { mutableStateOf(false) }
 
     val pickPhoto = rememberLauncherForActivityResult(
@@ -244,15 +249,48 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(10.dp))
             Text(
-                text = if (accountUser != null) "@$accountUser" else tr("Guest Listener", "Guest"),
+                text = when {
+                    cloudEmail != null -> cloudEmail!!.substringBefore("@")
+                    accountUser != null -> "@$accountUser"
+                    else -> tr("Guest Listener", "Guest")
+                },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold
             )
-            Text(
-                text = tr("Tap avatar to customize", "Photo badalne ke liye tap karo"),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            Spacer(Modifier.height(6.dp))
+            // Cloud Sync Status Pill (1-tap opens Settings)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(n.glassFill)
+                    .border(
+                        1.dp,
+                        if (cloudEmail != null) n.accentEnd.copy(alpha = 0.55f) else n.glassBorderSoft,
+                        RoundedCornerShape(50)
+                    )
+                    .clickable(onClick = onSettings)
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (cloudEmail != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    tint = if (cloudEmail != null) n.accentEnd else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (cloudEmail != null) {
+                        cloudStatus.ifBlank { tr("Cloud Synced", "Cloud Synced") }
+                    } else {
+                        tr("Sign in for Cloud Backup", "Cloud Backup ke liye login karo")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (cloudEmail != null) n.accentEnd else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Spacer(Modifier.height(16.dp))
 
@@ -371,7 +409,6 @@ fun ProfileScreen(
             onSeeAll = onSeeAll
         )
 
-        // Clickable Following Channels
         ProfileSectionTitle(tr("Following", "Follow"))
         if (follows.isEmpty()) {
             EmptyGlassNote(tr("Not following any channels yet", "Abhi kisi channel ko follow nahi kiya"))
